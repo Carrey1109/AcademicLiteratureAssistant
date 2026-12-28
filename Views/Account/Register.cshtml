@@ -1,0 +1,303 @@
+﻿@model AcademicLiteratureAssistant.Models.User
+@{
+    ViewData["Title"] = "註冊帳號";
+}
+
+<style>
+    .login-wrapper {
+        min-height: calc(100vh - 150px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem 0;
+    }
+
+    .login-card {
+        border: 1px solid var(--bs-border-color-translucent);
+        border-radius: 1.25rem;
+        overflow: hidden;
+        transition: box-shadow 0.25s ease;
+    }
+
+    .login-brand-icon {
+        width: 56px;
+        height: 56px;
+        border-radius: 1rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background-color: rgba(25, 135, 84, 0.1);
+        color: #198754;
+    }
+
+    [data-bs-theme="dark"] .login-brand-icon {
+        background-color: rgba(34, 197, 94, 0.18);
+        color: #86efac;
+    }
+
+    .login-input-group .input-group-text {
+        background-color: var(--bs-body-bg);
+        color: var(--bs-secondary-color);
+        border-right: 0;
+    }
+
+    .login-input-group .form-control {
+        border-left: 0;
+        padding-top: 0.6rem;
+        padding-bottom: 0.6rem;
+    }
+
+        .login-input-group .form-control:focus {
+            box-shadow: none;
+            border-color: var(--bs-border-color);
+        }
+
+    .login-input-group:focus-within {
+        border-radius: 0.5rem;
+        box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.2);
+    }
+
+        .login-input-group:focus-within .input-group-text,
+        .login-input-group:focus-within .form-control,
+        .login-input-group:focus-within .toggle-pwd-btn {
+            border-color: #86b7fe;
+        }
+
+    [data-bs-theme="dark"] .login-input-group .input-group-text {
+        background-color: #252525;
+        border-color: #495057;
+        color: #adb5bd;
+    }
+
+    [data-bs-theme="dark"] .login-input-group:focus-within {
+        box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.3);
+    }
+</style>
+
+<div class="login-wrapper">
+    <div class="col-12 col-sm-11 col-md-8 col-lg-6 col-xl-5">
+        <div class="card login-card shadow-sm">
+            <div class="card-body p-4 p-sm-5">
+                <!-- 頂部品牌識別與標題 -->
+                <div class="text-center mb-4">
+                    <div class="login-brand-icon mb-3 shadow-sm">
+                        <!-- 新增使用者圖示 -->
+                        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24"
+                             fill="none" stroke="currentColor" stroke-width="2"
+                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="9" cy="7" r="4"></circle>
+                            <line x1="19" y1="8" x2="19" y2="14"></line>
+                            <line x1="22" y1="11" x2="16" y2="11"></line>
+                        </svg>
+                    </div>
+                    <h2 class="h4 fw-bold mb-1">註冊新帳號</h2>
+                    <p class="text-body-secondary small mb-0">學術文獻管理與比較系統</p>
+                </div>
+
+                <!-- 錯誤訊息 -->
+                @if (ViewBag.Error != null)
+                {
+                    <div class="alert alert-danger d-flex align-items-center justify-content-center gap-2 py-2 px-3 small rounded-3 mb-3">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="flex-shrink-0" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5m.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2" />
+                        </svg>
+                        <span>@ViewBag.Error</span>
+                    </div>
+                }
+
+                <form id="registerForm" asp-action="Register" method="post">
+                    <!-- 電子信箱 -->
+                    <div class="mb-3">
+                        <label asp-for="Email" class="form-label small fw-semibold mb-1">
+                            電子信箱 <span class="text-body-secondary fw-normal">（註冊後不可更改）</span>
+                        </label>
+                        <div class="input-group login-input-group">
+                            <span class="input-group-text">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24"
+                                     fill="none" stroke="currentColor" stroke-width="2"
+                                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect width="20" height="16" x="2" y="4" rx="2"></rect>
+                                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+                                </svg>
+                            </span>
+                            <input asp-for="Email"
+                                   type="email"
+                                   class="form-control"
+                                   placeholder="請輸入電子信箱"
+                                   autocomplete="email"
+                                   required />
+                        </div>
+                        <span asp-validation-for="Email" class="text-danger small d-block mt-1"></span>
+                    </div>
+
+                    <!-- 使用者名稱 -->
+                    <div class="mb-3">
+                        <label asp-for="Username" class="form-label small fw-semibold mb-1">使用者名稱</label>
+                        <div class="input-group login-input-group">
+                            <span class="input-group-text">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24"
+                                     fill="none" stroke="currentColor" stroke-width="2"
+                                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+                                    <circle cx="12" cy="7" r="4"></circle>
+                                </svg>
+                            </span>
+                            <input asp-for="Username"
+                                   class="form-control"
+                                   placeholder="請輸入使用者名稱"
+                                   autocomplete="username"
+                                   required />
+                        </div>
+                        <span asp-validation-for="Username" class="text-danger small d-block mt-1"></span>
+                    </div>
+
+                    <!-- 設定密碼 -->
+                    <div class="mb-3">
+                        <label for="regPassword" class="form-label small fw-semibold mb-1">設定密碼</label>
+                        <div class="input-group login-input-group">
+                            <span class="input-group-text">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24"
+                                     fill="none" stroke="currentColor" stroke-width="2"
+                                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                </svg>
+                            </span>
+                            <input asp-for="PasswordHash"
+                                   id="regPassword"
+                                   type="password"
+                                   class="form-control"
+                                   placeholder="請設定密碼"
+                                   autocomplete="new-password"
+                                   required />
+                            <button type="button"
+                                    class="btn btn-outline-secondary toggle-pwd-btn d-flex align-items-center justify-content-center"
+                                    data-target="regPassword"
+                                    aria-label="顯示密碼"
+                                    title="顯示密碼">
+                                <!-- 顯示圖示（睜眼） -->
+                                <svg class="icon-show" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                </svg>
+                                <!-- 隱藏圖示（閉眼／斜線） -->
+                                <svg class="icon-hide d-none" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                                </svg>
+                            </button>
+                        </div>
+                        <span asp-validation-for="PasswordHash" class="text-danger small d-block mt-1"></span>
+                    </div>
+
+                    <!-- 確認密碼 -->
+                    <div class="mb-4">
+                        <label for="confirmPassword" class="form-label small fw-semibold mb-1">
+                            確認密碼 <span class="text-body-secondary fw-normal">（請再輸入一次密碼）</span>
+                        </label>
+                        <div class="input-group login-input-group">
+                            <span class="input-group-text">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24"
+                                     fill="none" stroke="currentColor" stroke-width="2"
+                                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"></path>
+                                    <path d="m9 12 2 2 4-4"></path>
+                                </svg>
+                            </span>
+                            <input type="password"
+                                   id="confirmPassword"
+                                   name="confirmPassword"
+                                   class="form-control"
+                                   placeholder="請再次輸入密碼"
+                                   autocomplete="new-password"
+                                   required />
+                            <button type="button"
+                                    class="btn btn-outline-secondary toggle-pwd-btn d-flex align-items-center justify-content-center"
+                                    data-target="confirmPassword"
+                                    aria-label="顯示密碼"
+                                    title="顯示密碼">
+                                <!-- 顯示圖示（睜眼） -->
+                                <svg class="icon-show" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                </svg>
+                                <!-- 隱藏圖示（閉眼／斜線） -->
+                                <svg class="icon-hide d-none" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                                </svg>
+                            </button>
+                        </div>
+                        <span id="confirmPwdError" class="text-danger small d-block mt-1">@Html.ValidationMessage("ConfirmPassword")</span>
+                    </div>
+
+                    <!-- 底部操作按鈕 -->
+                    <div class="d-flex gap-2">
+                        <a asp-action="Login"
+                           class="btn btn-outline-secondary rounded-pill py-2 fw-medium flex-fill d-inline-flex align-items-center justify-content-center gap-1">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+                                 fill="none" stroke="currentColor" stroke-width="2"
+                                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="m12 19-7-7 7-7"></path>
+                                <path d="M19 12H5"></path>
+                            </svg>
+                            <span>返回登入</span>
+                        </a>
+                        <button type="submit"
+                                class="btn btn-success rounded-pill py-2 fw-semibold flex-fill d-inline-flex align-items-center justify-content-center gap-1">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+                                 fill="none" stroke="currentColor" stroke-width="2"
+                                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M20 6 9 17l-5-5"></path>
+                            </svg>
+                            <span>完成註冊</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // 顯示／隱藏密碼切換按鈕邏輯
+        document.querySelectorAll('.toggle-pwd-btn').forEach(btn => {
+            btn.addEventListener('click', function () {
+                const targetInput = document.getElementById(btn.getAttribute('data-target'));
+                const showIcon = btn.querySelector('.icon-show');
+                const hideIcon = btn.querySelector('.icon-hide');
+
+                const isHidden = targetInput.type === 'password';
+                if (isHidden) {
+                    targetInput.type = 'text';
+                    showIcon.classList.add('d-none');
+                    hideIcon.classList.remove('d-none');
+                    btn.setAttribute('aria-label', '隱藏密碼');
+                    btn.setAttribute('title', '隱藏密碼');
+                } else {
+                    targetInput.type = 'password';
+                    showIcon.classList.remove('d-none');
+                    hideIcon.classList.add('d-none');
+                    btn.setAttribute('aria-label', '顯示密碼');
+                    btn.setAttribute('title', '顯示密碼');
+                }
+            });
+        });
+
+        // 前端檢查兩次密碼是否相符
+        document.getElementById('registerForm').addEventListener('submit', function (e) {
+            const pwd = document.getElementById('regPassword').value;
+            const confirmPwd = document.getElementById('confirmPassword').value;
+            const errorSpan = document.getElementById('confirmPwdError');
+
+            if (pwd !== confirmPwd) {
+                e.preventDefault();
+                errorSpan.textContent = '兩次輸入的密碼不相符，請重新確認！';
+            } else {
+                errorSpan.textContent = '';
+            }
+        });
+    </script>
+}

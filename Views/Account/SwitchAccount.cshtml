@@ -1,0 +1,528 @@
+﻿@{
+    ViewData["Title"] = "切換帳號";
+    var currentUserId = Context.Session.GetInt32("UserId")?.ToString() ?? "";
+    var preselectedUsername = ViewBag.SelectedUsername as string ?? "";
+    var errorMessage = ViewBag.Error as string ?? "";
+}
+
+<style>
+    .switch-account-card {
+        border-radius: 1rem;
+        overflow: hidden;
+        border: 1px solid rgba(0, 0, 0, 0.08);
+    }
+
+    .switch-account-header {
+        background: linear-gradient(135deg, rgba(13, 110, 253, 0.06), rgba(25, 135, 84, 0.04));
+        border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+    }
+
+    .account-avatar {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 1.05rem;
+        flex-shrink: 0;
+        user-select: none;
+    }
+
+    .account-avatar-current {
+        background-color: rgba(25, 135, 84, 0.14);
+        color: #198754;
+        border: 1.5px solid rgba(25, 135, 84, 0.35);
+    }
+
+    .account-avatar-other {
+        background-color: rgba(108, 117, 125, 0.12);
+        color: #495057;
+        border: 1px solid rgba(108, 117, 125, 0.25);
+    }
+
+    .account-row-current {
+        background-color: rgba(25, 135, 84, 0.04);
+        border-left: 4px solid #198754;
+    }
+
+    .account-row-other {
+        transition: background-color 0.15s ease;
+        border-left: 4px solid transparent;
+    }
+
+        .account-row-other:hover {
+            background-color: rgba(13, 110, 253, 0.03);
+        }
+
+        .account-row-other.is-expanded {
+            background-color: rgba(13, 110, 253, 0.04);
+            border-left-color: #0d6efd;
+        }
+
+    .inline-pwd-panel {
+        background-color: rgba(248, 249, 250, 0.9);
+        border: 1px solid rgba(13, 110, 253, 0.2);
+        border-radius: 0.75rem;
+        animation: panelFadeIn 0.2s ease-out;
+    }
+
+    @@keyframes panelFadeIn {
+        from {
+            opacity: 0;
+            transform: translateY(-6px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.78rem;
+        font-weight: 600;
+        line-height: 1;
+    }
+
+    /* 深色模式適配 */
+    [data-bs-theme="dark"] .switch-account-card {
+        border-color: #383838;
+    }
+
+    [data-bs-theme="dark"] .switch-account-header {
+        background: linear-gradient(135deg, rgba(13, 110, 253, 0.14), rgba(25, 135, 84, 0.08));
+        border-bottom-color: #383838;
+    }
+
+    [data-bs-theme="dark"] .account-avatar-other {
+        background-color: rgba(173, 181, 189, 0.15);
+        color: #dee2e6;
+        border-color: rgba(173, 181, 189, 0.3);
+    }
+
+    [data-bs-theme="dark"] .account-row-current {
+        background-color: rgba(25, 135, 84, 0.1);
+    }
+
+    [data-bs-theme="dark"] .account-row-other:hover {
+        background-color: rgba(255, 255, 255, 0.04);
+    }
+
+    [data-bs-theme="dark"] .account-row-other.is-expanded {
+        background-color: rgba(13, 110, 253, 0.1);
+    }
+
+    [data-bs-theme="dark"] .inline-pwd-panel {
+        background-color: #252525;
+        border-color: rgba(13, 110, 253, 0.45);
+    }
+</style>
+
+<!-- 供 JS 動態建立表單時讀取 AntiForgeryToken -->
+<div id="antiForgeryContainer" class="d-none">
+    @Html.AntiForgeryToken()
+</div>
+
+<div class="row justify-content-center mt-4 mb-5">
+    <div class="col-12 col-md-10 col-lg-7 col-xl-6">
+        <!-- 頁面標題區 -->
+        <div class="text-center mb-4">
+            <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary bg-opacity-10 text-primary mb-2" style="width: 52px; height: 52px;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M1 14s-1 0-1-1 1-4 6-4 6 3 6 4-1 1-1 1zm5-6a3 3 0 1 0 0-6 3 3 0 0 0 0 6" />
+                    <path fill-rule="evenodd" d="M13.5 5a.5.5 0 0 1 .5.5V7h1.5a.5.5 0 0 1 0 1H14v1.5a.5.5 0 0 1-1 0V8h-1.5a.5.5 0 0 1 0-1H13V5.5a.5.5 0 0 1 .5-.5" />
+                </svg>
+            </div>
+            <h2 class="fw-bold mb-1">切換帳號</h2>
+            <p class="text-muted small mb-0">選擇此電腦已記錄的帳號並輸入密碼，即可快速切換身份</p>
+        </div>
+
+        <!-- 主卡片 -->
+        <div class="card shadow-sm switch-account-card">
+            <div class="card-header switch-account-header py-3 px-4 d-flex align-items-center justify-content-between">
+                <div class="fw-semibold d-inline-flex align-items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" class="text-primary" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M0 4s0-2 2-2h12s2 0 2 2v6s0 2-2 2h-4q0 1 .25 1.5H11a.5.5 0 0 1 0 1H5a.5.5 0 0 1 0-1h.75Q6 13 6 12H2s-2 0-2-2zm1.398-.855a.76.76 0 0 0-.254.302A1.5 1.5 0 0 0 1 4.01V10c0 .325.078.502.145.602q.105.156.302.254a1.5 1.5 0 0 0 .538.143L2.01 11H14c.325 0 .502-.078.602-.145a.76.76 0 0 0 .254-.302 1.5 1.5 0 0 0 .143-.538L15 9.99V4c0-.325-.078-.502-.145-.602a.76.76 0 0 0-.302-.254A1.5 1.5 0 0 0 13.99 3H2c-.325 0-.502.078-.602.145" />
+                    </svg>
+                    <span>此電腦登入的帳號</span>
+                </div>
+                <span id="accountCountBadge" class="badge bg-secondary bg-opacity-10 text-secondary rounded-pill px-2 py-1 small"></span>
+            </div>
+
+            <div id="accountList" class="list-group list-group-flush">
+                <!-- 由 JavaScript 從 localStorage 動態渲染 -->
+            </div>
+
+            <!-- 卡片底部按鈕：維持正常大小 + 膠囊圓角 -->
+            <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2 py-3 px-4">
+                <button type="button"
+                        class="btn btn-outline-primary rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                        data-bs-toggle="modal"
+                        data-bs-target="#logoutConfirmModal">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6m2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0m4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4m-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10s-3.516.68-4.168 1.332c-.678.678-.83 1.418-.832 1.664z" />
+                        <path fill-rule="evenodd" d="M13.5 5a.5.5 0 0 1 .5.5V7h1.5a.5.5 0 0 1 0 1H14v1.5a.5.5 0 0 1-1 0V8h-1.5a.5.5 0 0 1 0-1H13V5.5a.5.5 0 0 1 .5-.5" />
+                    </svg>
+                    <span>登入其他帳號</span>
+                </button>
+                <a asp-controller="Home" asp-action="Index" class="btn btn-secondary rounded-pill px-3 d-inline-flex align-items-center gap-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M8.707 1.5a1 1 0 0 0-1.414 0L.646 8.146a.5.5 0 0 0 .708.708L2 8.207V13.5A1.5 1.5 0 0 0 3.5 15h9a1.5 1.5 0 0 0 1.5-1.5V8.207l.646.647a.5.5 0 0 0 .708-.708L13 5.793V2.5a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v1.293zM13 7.207V13.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5V7.207l5-5z" />
+                    </svg>
+                    <span>返回首頁</span>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 登入其他帳號前的登出提醒與確認視窗 -->
+<div class="modal fade" id="logoutConfirmModal" tabindex="-1" aria-labelledby="logoutConfirmModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold d-inline-flex align-items-center gap-2" id="logoutConfirmModalLabel">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" class="text-warning" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5m.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2" />
+                    </svg>
+                    <span>提醒</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">需先登出才能使用其他帳號。</p>
+                <p class="mb-0 fw-semibold">是否確認登出？</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary rounded-pill px-3 d-inline-flex align-items-center gap-1" data-bs-dismiss="modal">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708" />
+                    </svg>
+                    <span>取消</span>
+                </button>
+                <a asp-action="Logout" class="btn btn-danger rounded-pill px-3 d-inline-flex align-items-center gap-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M10 12.5a.5.5 0 0 1-.5.5h-8a.5.5 0 0 1-.5-.5v-9a.5.5 0 0 1 .5-.5h8a.5.5 0 0 1 .5.5v2a.5.5 0 0 0 1 0v-2A1.5 1.5 0 0 0 9.5 2h-8A1.5 1.5 0 0 0 0 3.5v9A1.5 1.5 0 0 0 1.5 14h8a1.5 1.5 0 0 0 1.5-1.5v-2a.5.5 0 0 0-1 0z" />
+                        <path fill-rule="evenodd" d="M15.854 8.354a.5.5 0 0 0 0-.708l-3-3a.5.5 0 0 0-.708.708L14.293 7.5H5.5a.5.5 0 0 0 0 1h8.793l-2.147 2.146a.5.5 0 0 0 .708.708z" />
+                    </svg>
+                    <span>確認登出</span>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 移除本機已記錄帳號確認視窗 -->
+<div class="modal fade" id="removeAccountModal" tabindex="-1" aria-labelledby="removeAccountModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold d-inline-flex align-items-center gap-2" id="removeAccountModalLabel">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" class="text-danger" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" />
+                        <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z" />
+                    </svg>
+                    <span>移除帳號確認</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">確定要從此電腦的快速切換清單中移除「<strong id="removeTargetUsername" class="text-danger"></strong>」嗎？</p>
+                <p class="text-muted small mb-0">（僅移除本機快速切換紀錄，不會刪除資料庫中的帳號。）</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary rounded-pill px-3 d-inline-flex align-items-center gap-1" data-bs-dismiss="modal">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708" />
+                    </svg>
+                    <span>取消</span>
+                </button>
+                <button type="button" id="confirmRemoveAccountBtn" class="btn btn-danger rounded-pill px-3 d-inline-flex align-items-center gap-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" />
+                        <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z" />
+                    </svg>
+                    <span>確認移除</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const currentUserId = '@currentUserId';
+        const switchActionUrl = '@Url.Action("SwitchAccount")';
+        const preselectedUsername = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(preselectedUsername));
+        const serverError = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(errorMessage));
+
+        let activeUsername = null;
+        let pendingRemoveUserId = null;
+        let pendingRemoveUsername = null;
+
+        function getAntiForgeryToken() {
+            return document.querySelector('#antiForgeryContainer input[name="__RequestVerificationToken"]')?.value || '';
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text ?? '';
+            return div.innerHTML;
+        }
+
+        function getInitial(username) {
+            const trimmed = (username || '').trim();
+            return trimmed ? trimmed.charAt(0).toUpperCase() : '?';
+        }
+
+        function loadAccounts(expandUsername = null, keepError = false) {
+            const listEl = document.getElementById('accountList');
+            const countBadge = document.getElementById('accountCountBadge');
+            let accounts = [];
+            try {
+                accounts = JSON.parse(localStorage.getItem('recent_accounts') || '[]');
+            } catch {
+                accounts = [];
+            }
+
+            listEl.innerHTML = '';
+
+            if (accounts.length === 0) {
+                if (countBadge) countBadge.textContent = '0 個帳號';
+                listEl.innerHTML = '<div class="list-group-item text-muted text-center py-5">目前尚無其他記錄的帳號</div>';
+                return;
+            }
+
+            // 1. 目前登入帳號固定排在最上方
+            const currentAccount = accounts.find(a => String(a.userId) === String(currentUserId));
+            // 2. 其他帳號依登入先後順序排列
+            const otherAccounts = accounts.filter(a => String(a.userId) !== String(currentUserId));
+            if (otherAccounts.some(a => typeof a.firstLoginAt === 'number')) {
+                otherAccounts.sort((a, b) => (a.firstLoginAt || 0) - (b.firstLoginAt || 0));
+            }
+
+            const sortedAccounts = currentAccount ? [currentAccount, ...otherAccounts] : otherAccounts;
+            if (countBadge) countBadge.textContent = `共 ${sortedAccounts.length} 個帳號`;
+
+            sortedAccounts.forEach(acc => {
+                const isCurrent = String(acc.userId) === String(currentUserId);
+                const isExpanded = !isCurrent && expandUsername && acc.username === expandUsername;
+
+                const wrapper = document.createElement('div');
+                wrapper.className = 'list-group-item py-3 px-4 ' +
+                    (isCurrent ? 'account-row-current' : 'account-row-other' + (isExpanded ? ' is-expanded' : ''));
+                wrapper.dataset.username = acc.username;
+
+                const topRow = document.createElement('div');
+                topRow.className = 'd-flex justify-content-between align-items-center gap-3 flex-wrap';
+
+                // 左側：頭像 + 帳號名稱 + 狀態小圖示與小文字
+                const leftDiv = document.createElement('div');
+                leftDiv.className = 'd-flex align-items-center gap-3';
+
+                const statusHtml = isCurrent
+                    ? `<span class="status-pill text-success">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0m-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z"/>
+                                    </svg>
+                                    <span>已登入</span>
+                               </span>`
+                    : `<span class="status-pill text-secondary">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                        <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16"/>
+                                        <path d="M4.5 8a.5.5 0 0 1 .5-.5h6a.5.5 0 0 1 0 1H5a.5.5 0 0 1-.5-.5"/>
+                                    </svg>
+                                    <span>未登入</span>
+                               </span>`;
+
+                leftDiv.innerHTML = `
+                            <div class="account-avatar ${isCurrent ? 'account-avatar-current' : 'account-avatar-other'}">
+                                ${escapeHtml(getInitial(acc.username))}
+                            </div>
+                            <div class="d-flex flex-column gap-1">
+                                <strong class="fs-6 lh-sm">${escapeHtml(acc.username)}</strong>
+                                ${statusHtml}
+                            </div>
+                        `;
+
+                // 右側：小尺寸 + 膠囊圓角操作按鈕
+                const rightDiv = document.createElement('div');
+                rightDiv.className = 'd-flex align-items-center gap-2 ms-auto';
+
+                if (!isCurrent) {
+                    const switchBtn = document.createElement('button');
+                    switchBtn.type = 'button';
+                    switchBtn.className = isExpanded
+                        ? 'btn btn-sm btn-primary rounded-pill px-3 d-inline-flex align-items-center gap-1'
+                        : 'btn btn-sm btn-outline-primary rounded-pill px-3 d-inline-flex align-items-center gap-1';
+                    switchBtn.innerHTML = `
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                    <path fill-rule="evenodd" d="M1 11.5a.5.5 0 0 0 .5.5h11.793l-3.147 3.146a.5.5 0 0 0 .708.708l4-4a.5.5 0 0 0 0-.708l-4-4a.5.5 0 0 0-.708.708L13.293 11H1.5a.5.5 0 0 0-.5.5m14-7a.5.5 0 0 1-.5.5H2.707l3.147 3.146a.5.5 0 1 1-.708.708l-4-4a.5.5 0 0 1 0-.708l4-4a.5.5 0 1 1 .708.708L2.707 4H14.5a.5.5 0 0 1 .5.5"/>
+                                </svg>
+                                <span>${isExpanded ? '收合' : '選擇切換'}</span>
+                            `;
+                    switchBtn.onclick = () => toggleInlinePassword(acc.username);
+                    rightDiv.appendChild(switchBtn);
+
+                    const removeBtn = document.createElement('button');
+                    removeBtn.type = 'button';
+                    removeBtn.className = 'btn btn-sm btn-outline-danger rounded-pill px-3 d-inline-flex align-items-center gap-1';
+                    removeBtn.innerHTML = `
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                    <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/>
+                                    <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z"/>
+                                </svg>
+                                <span>移除</span>
+                            `;
+                    removeBtn.onclick = () => removeAccount(acc.userId, acc.username);
+                    rightDiv.appendChild(removeBtn);
+                }
+
+                topRow.appendChild(leftDiv);
+                topRow.appendChild(rightDiv);
+                wrapper.appendChild(topRow);
+
+                // 原地展開的密碼確認表單（內部按鈕同步改為 btn-sm rounded-pill）
+                if (isExpanded) {
+                    const showErr = keepError && serverError;
+                    const panel = document.createElement('div');
+                    panel.className = 'inline-pwd-panel p-3 mt-3';
+                    panel.innerHTML = `
+                                <form action="${switchActionUrl}" method="post">
+                                    <input type="hidden" name="__RequestVerificationToken" value="${escapeHtml(getAntiForgeryToken())}" />
+                                    <input type="hidden" name="username" value="${escapeHtml(acc.username)}" />
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold mb-1">
+                                            請輸入「<span class="text-primary">${escapeHtml(acc.username)}</span>」的密碼
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="password"
+                                                   id="inlineSwitchPassword"
+                                                   name="password"
+                                                   class="form-control ${showErr ? 'is-invalid' : ''}"
+                                                   placeholder="輸入密碼以切換帳號"
+                                                   required />
+                                            <button type="button"
+                                                    class="btn btn-outline-secondary d-flex align-items-center justify-content-center"
+                                                    id="toggleInlinePwdBtn"
+                                                    aria-label="顯示密碼"
+                                                    title="顯示密碼">
+                                                <svg class="icon-show" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                                    <circle cx="12" cy="12" r="3"></circle>
+                                                </svg>
+                                                <svg class="icon-hide d-none" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                                                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                                                </svg>
+                                            </button>
+                                        </div>
+                                        ${showErr ? `<div class="alert alert-danger d-inline-block py-1 px-2 small mt-2 mb-0">${escapeHtml(serverError)}</div>` : ''}
+                                    </div>
+                                    <div class="d-flex gap-2 justify-content-end">
+                                        <button type="button" class="btn btn-sm btn-secondary rounded-pill px-3 d-inline-flex align-items-center gap-1" onclick="collapseInlinePassword()">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                                <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708"/>
+                                            </svg>
+                                            <span>取消</span>
+                                        </button>
+                                        <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 d-inline-flex align-items-center gap-1">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                                <path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425z"/>
+                                            </svg>
+                                            <span>確認切換</span>
+                                        </button>
+                                    </div>
+                                </form>
+                            `;
+                    wrapper.appendChild(panel);
+                }
+
+                listEl.appendChild(wrapper);
+            });
+
+            // 綁定展開後的密碼輸入框與顯示／隱藏切換事件
+            const pwdInput = document.getElementById('inlineSwitchPassword');
+            const toggleBtn = document.getElementById('toggleInlinePwdBtn');
+            if (pwdInput) {
+                pwdInput.focus();
+            }
+            if (toggleBtn && pwdInput) {
+                toggleBtn.addEventListener('click', function () {
+                    const showIcon = toggleBtn.querySelector('.icon-show');
+                    const hideIcon = toggleBtn.querySelector('.icon-hide');
+                    const isHidden = pwdInput.type === 'password';
+                    pwdInput.type = isHidden ? 'text' : 'password';
+                    showIcon.classList.toggle('d-none', isHidden);
+                    hideIcon.classList.toggle('d-none', !isHidden);
+                    toggleBtn.setAttribute('aria-label', isHidden ? '隱藏密碼' : '顯示密碼');
+                    toggleBtn.setAttribute('title', isHidden ? '隱藏密碼' : '顯示密碼');
+                });
+            }
+        }
+
+        function toggleInlinePassword(username) {
+            if (activeUsername === username) {
+                collapseInlinePassword();
+                return;
+            }
+            activeUsername = username;
+            loadAccounts(username, false);
+        }
+
+        function collapseInlinePassword() {
+            activeUsername = null;
+            loadAccounts(null, false);
+        }
+
+        function removeAccount(userId, username) {
+            pendingRemoveUserId = userId;
+            pendingRemoveUsername = username;
+            document.getElementById('removeTargetUsername').textContent = username;
+
+            const modalEl = document.getElementById('removeAccountModal');
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+
+        document.getElementById('confirmRemoveAccountBtn').addEventListener('click', function () {
+            if (!pendingRemoveUserId) return;
+
+            let accounts = [];
+            try {
+                accounts = JSON.parse(localStorage.getItem('recent_accounts') || '[]');
+            } catch {
+                accounts = [];
+            }
+
+            accounts = accounts.filter(a => String(a.userId) !== String(pendingRemoveUserId));
+            localStorage.setItem('recent_accounts', JSON.stringify(accounts));
+
+            if (activeUsername === pendingRemoveUsername) {
+                activeUsername = null;
+            }
+
+            loadAccounts(activeUsername, false);
+
+            const modalEl = document.getElementById('removeAccountModal');
+            const modal = bootstrap.Modal.getInstance(modalEl);
+            if (modal) modal.hide();
+
+            pendingRemoveUserId = null;
+            pendingRemoveUsername = null;
+        });
+
+        document.addEventListener('DOMContentLoaded', function () {
+            if (preselectedUsername) {
+                activeUsername = preselectedUsername;
+                loadAccounts(preselectedUsername, true);
+            } else {
+                loadAccounts();
+            }
+        });
+    </script>
+}

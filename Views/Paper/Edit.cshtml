@@ -1,0 +1,452 @@
+﻿@model AcademicLiteratureAssistant.Models.Paper
+@{
+    ViewData["Title"] = "編輯文獻資料";
+}
+
+<style>
+    /* PDF 上傳區：未選檔 hover（主色藍框＋淡藍底） */
+    #pdfDropZone:not(.has-file):hover {
+        border-color: var(--bs-primary) !important;
+        border-style: dashed !important;
+        background-color: var(--bs-primary-bg-subtle) !important;
+    }
+
+    /* PDF 上傳區：已選檔 hover（柔和綠框＋淡綠底） */
+    #pdfDropZone.has-file:hover {
+        border-color: var(--bs-success) !important;
+        border-style: solid !important;
+        background-color: var(--bs-success-bg-subtle) !important;
+    }
+
+    /* 中性區塊標題列（左右兩側共用一致語彙） */
+    .neutral-section-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        padding: 0.55rem 0.85rem;
+        margin-bottom: 0.85rem;
+        border-radius: 0.65rem;
+        background-color: var(--bs-tertiary-bg);
+        border-left: 3px solid var(--bs-border-color-translucent);
+    }
+
+    .neutral-step-code {
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        padding: 0.2rem 0.55rem;
+        border-radius: 999px;
+        background-color: var(--bs-secondary-bg);
+        color: var(--bs-body-color);
+    }
+</style>
+
+<!-- 頂部標題與返回按鈕 -->
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h2 class="fw-bold mb-1 d-inline-flex align-items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325" />
+            </svg>
+            <span>編輯文獻資料</span>
+        </h2>
+        <p class="text-body-secondary small mb-0">
+            若先前上傳檔案有誤或對解析結果不滿意，可透過左側 AI 重新整合解析並覆蓋欄位。
+        </p>
+    </div>
+    <a asp-action="Index" class="btn btn-outline-secondary rounded-pill px-4 py-2 fw-medium d-inline-flex align-items-center gap-1">
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+            <path fill-rule="evenodd" d="M15 8a.5.5 0 0 0-.5-.5H2.707l3.147-3.146a.5.5 0 1 0-.708-.708l-4 4a.5.5 0 0 0 0 .708l4 4a.5.5 0 0 0 .708-.708L2.707 8.5H14.5A.5.5 0 0 0 15 8" />
+        </svg>
+        <span>取消返回</span>
+    </a>
+</div>
+
+<div class="row g-4 align-items-start">
+    <!-- 左側：步驟 1 AI 重新解析（藍色主題標頭，桌機可固定跟隨） -->
+    <div class="col-lg-5">
+        <div class="card shadow-sm rounded-3 border-primary-subtle overflow-hidden sticky-lg-top" style="top: 1rem; z-index: 10;">
+            <div class="card-header bg-primary-subtle border-bottom border-primary-subtle d-flex justify-content-between align-items-center flex-wrap gap-2 py-3 px-4">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge rounded-pill bg-primary px-3 py-2">步驟 1</span>
+                    <span class="fw-bold text-primary-emphasis">AI 重新解析（選填）</span>
+                </div>
+                <span class="text-primary-emphasis small">PDF／摘要可擇一或合併</span>
+            </div>
+
+            <div class="card-body p-4">
+                <!-- 01. PDF 拖曳／點擊上傳區 -->
+                <div class="mb-4">
+                    <div class="neutral-section-bar">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="neutral-step-code">01</span>
+                            <label for="aiPdfFile" class="form-label fw-semibold mb-0" style="cursor: pointer;">上傳論文 PDF</label>
+                        </div>
+                        <span class="text-body-secondary small">自動擷取文字</span>
+                    </div>
+
+                    <label for="aiPdfFile" id="pdfDropZone"
+                           class="w-100 border border-2 border-secondary-subtle rounded-3 p-4 d-flex flex-column justify-content-center align-items-center text-center bg-body-tertiary"
+                           style="border-style: dashed !important; cursor: pointer; min-height: 170px; transition: border-color 0.2s ease, background-color 0.2s ease;">
+                        <input type="file" id="aiPdfFile" class="d-none" accept=".pdf" />
+
+                        <!-- 未選檔狀態 -->
+                        <div id="pdfEmptyState">
+                            <div class="fs-2 mb-2">📄</div>
+                            <div class="fw-semibold mb-1">點擊選擇 PDF，或拖曳檔案至此</div>
+                            <div class="text-body-secondary small">僅支援 .pdf 格式</div>
+                        </div>
+
+                        <!-- 已選檔狀態 -->
+                        <div id="pdfSelectedState" class="d-none w-100 py-2">
+                            <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle px-3 py-2 mb-3">
+                                已選擇檔案
+                            </span>
+                            <div id="pdfFileName" class="small fw-semibold text-break mb-3"></div>
+                            <button type="button" id="btnClearPdf"
+                                    class="btn btn-sm btn-outline-danger rounded-pill px-3 py-1 d-inline-flex align-items-center gap-1">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                    <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" />
+                                    <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z" />
+                                </svg>
+                                <span>移除檔案</span>
+                            </button>
+                        </div>
+                    </label>
+                </div>
+
+                <!-- 02. 補充文字／摘要段落 -->
+                <div class="mb-4">
+                    <div class="neutral-section-bar">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="neutral-step-code">02</span>
+                            <label for="aiRawText" class="form-label fw-semibold mb-0">貼上論文摘要／補充段落</label>
+                        </div>
+                        <span class="text-body-secondary small">合併分析</span>
+                    </div>
+                    <textarea id="aiRawText"
+                              class="form-control p-3"
+                              rows="6"
+                              style="line-height: 1.7;"
+                              placeholder="若 PDF 為掃描圖檔，或想額外補充量表、結論、人工筆記，請直接貼在這裡，AI 會一併整合解析..."></textarea>
+                </div>
+
+                <!-- 狀態與解析按鈕 -->
+                <div class="pt-3 border-top d-flex flex-column gap-3">
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <span id="aiSourceBadge" class="badge rounded-pill bg-info-subtle text-primary-emphasis border border-primary-subtle d-none px-3 py-2"></span>
+                        <span id="aiExtractStatus" class="text-body-secondary small"></span>
+                    </div>
+                    <button type="button" id="btnAiExtract"
+                            class="btn btn-primary rounded-pill px-4 py-2 fw-semibold w-100 d-inline-flex align-items-center justify-content-center gap-1">
+                        <span id="aiExtractSpinner" class="spinner-border spinner-border-sm d-none me-1"></span>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M7.657 6.247c.11-.33.576-.33.686 0l.645 1.937a2.89 2.89 0 0 0 1.829 1.828l1.936.645c.33.11.33.576 0 .686l-1.937.645a2.89 2.89 0 0 0-1.828 1.829l-.645 1.936a.361.361 0 0 1-.686 0l-.645-1.937a2.89 2.89 0 0 0-1.828-1.828l-1.937-.645a.361.361 0 0 1 0-.686l1.937-.645a2.89 2.89 0 0 0 1.828-1.828zM3.794 1.148a.217.217 0 0 1 .412 0l.387 1.162c.173.518.579.924 1.097 1.097l1.162.387a.217.217 0 0 1 0 .412l-1.162.387A1.73 1.73 0 0 0 4.593 5.69l-.387 1.162a.217.217 0 0 1-.412 0L3.407 5.69A1.73 1.73 0 0 0 2.31 4.593l-1.162-.387a.217.217 0 0 1 0-.412l1.162-.387A1.73 1.73 0 0 0 3.407 2.31z" />
+                        </svg>
+                        <span>開始 AI 整合解析並更新表單</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 右側：步驟 2 檢視與編輯表單（綠色主題標頭） -->
+    <div class="col-lg-7">
+        <form asp-action="Edit" method="post" id="paperEditForm">
+            <input type="hidden" asp-for="PaperId" />
+            <input type="hidden" asp-for="RawText" />
+
+            <div class="card shadow-sm rounded-3 border-success-subtle overflow-hidden mb-4">
+                <div class="card-header bg-success-subtle border-bottom border-success-subtle d-flex justify-content-between align-items-center flex-wrap gap-2 py-3 px-4">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge rounded-pill bg-success px-3 py-2">步驟 2</span>
+                        <span class="fw-bold text-success-emphasis">檢視與修改文獻資料（必填前 4 項）</span>
+                    </div>
+                    <span id="aiPrefilledNotice" class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle d-none px-3 py-2">
+                        已由 AI 重新預填，請檢視並微調下方欄位
+                    </span>
+                </div>
+
+                <div class="card-body p-4">
+                    <!-- 區塊一：基本資訊 -->
+                    <div class="neutral-section-bar">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="neutral-step-code">01</span>
+                            <h5 class="fw-semibold mb-0">基本資訊</h5>
+                        </div>
+                        <span class="text-body-secondary small">主題、年份、題目與作者</span>
+                    </div>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label asp-for="TopicId" class="form-label fw-semibold">
+                                歸屬自訂主題 <span class="text-danger">*</span>
+                            </label>
+                            <select asp-for="TopicId" asp-items="ViewBag.Topics" class="form-select py-2" required>
+                                <option value="">-- 請選擇主題 --</option>
+                            </select>
+                            <span asp-validation-for="TopicId" class="text-danger small mt-1 d-block"></span>
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="PublishYear" class="form-label fw-semibold">
+                                出版年份 <span class="text-danger">*</span>
+                            </label>
+                            <input asp-for="PublishYear" type="number" min="1900" max="@DateTime.Now.Year"
+                                   class="form-control py-2" placeholder="例如：@DateTime.Now.Year" required />
+                            <span asp-validation-for="PublishYear" class="text-danger small mt-1 d-block"></span>
+                        </div>
+                        <div class="col-12">
+                            <label asp-for="Title" class="form-label fw-semibold">
+                                論文標題 (Title) <span class="text-danger">*</span>
+                            </label>
+                            <input asp-for="Title" class="form-control py-2" placeholder="請輸入完整論文標題" required />
+                            <span asp-validation-for="Title" class="text-danger small mt-1 d-block"></span>
+                        </div>
+                        <div class="col-12">
+                            <label asp-for="Authors" class="form-label fw-semibold">
+                                作者 (Authors) <span class="text-danger">*</span>
+                            </label>
+                            <input asp-for="Authors" class="form-control py-2" placeholder="例如：Wang, Y., & Chen, H." required />
+                            <span asp-validation-for="Authors" class="text-danger small mt-1 d-block"></span>
+                        </div>
+                        <div class="col-12">
+                            <label asp-for="ExtractedTopic" class="form-label fw-semibold">
+                                萃取核心主題 (ExtractedTopic)
+                            </label>
+                            <input asp-for="ExtractedTopic" class="form-control py-2" placeholder="請輸入本篇論文聚焦的核心研究主題" />
+                        </div>
+                    </div>
+
+                    <!-- 區塊二：研究背景與設計 -->
+                    <div class="neutral-section-bar">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="neutral-step-code">02</span>
+                            <h5 class="fw-semibold mb-0">研究背景與設計</h5>
+                        </div>
+                        <span class="text-body-secondary small">動機、研究方法、量表與統計</span>
+                    </div>
+                    <div class="row g-3 mb-4">
+                        <div class="col-12">
+                            <label asp-for="Motivation" class="form-label fw-semibold">研究動機 (Motivation)</label>
+                            <textarea asp-for="Motivation" class="form-control p-3" rows="5" style="line-height: 1.7;"
+                                      placeholder="請說明該研究欲解決的問題背景、研究缺口或動機..."></textarea>
+                        </div>
+                        <div class="col-12">
+                            <label asp-for="Methodology" class="form-label fw-semibold">研究方法 (Methodology)</label>
+                            <textarea asp-for="Methodology" class="form-control p-3" rows="5" style="line-height: 1.7;"
+                                      placeholder="可輸入多項研究方法（例如：實驗法、問卷調查法、深度訪談）..."></textarea>
+                        </div>
+                        <div class="col-12">
+                            <label asp-for="Scales" class="form-label fw-semibold">研究量表 (Scales)</label>
+                            <textarea asp-for="Scales" class="form-control p-3" rows="5" style="line-height: 1.7;"
+                                      placeholder="可輸入多項研究量表或測量工具（若無可填寫「無」）..."></textarea>
+                        </div>
+                        <div class="col-12">
+                            <label asp-for="StatisticalMethods" class="form-label fw-semibold">統計方法 (StatisticalMethods)</label>
+                            <textarea asp-for="StatisticalMethods" class="form-control p-3" rows="5" style="line-height: 1.7;"
+                                      placeholder="可輸入多項統計分析方法（例如：迴歸分析、SEM 結構方程模式、ANOVA）..."></textarea>
+                        </div>
+                    </div>
+
+                    <!-- 區塊三：研究結果與延伸 -->
+                    <div class="neutral-section-bar">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="neutral-step-code">03</span>
+                            <h5 class="fw-semibold mb-0">研究結果與延伸</h5>
+                        </div>
+                        <span class="text-body-secondary small">貢獻、限制與未來方向</span>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label asp-for="Contribution" class="form-label fw-semibold">研究貢獻 (Contribution)</label>
+                            <textarea asp-for="Contribution" class="form-control p-3" rows="5" style="line-height: 1.7;"
+                                      placeholder="請摘要本篇論文在理論、方法或實務上的主要發現與貢獻..."></textarea>
+                        </div>
+                        <div class="col-12">
+                            <label asp-for="FutureWork" class="form-label fw-semibold">未來研究方向 (FutureWork)</label>
+                            <textarea asp-for="FutureWork" class="form-control p-3" rows="5" style="line-height: 1.7;"
+                                      placeholder="請記錄作者提出的研究限制與建議未來可延伸探討的方向..."></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 底部固定操作列 -->
+                <div class="card-footer bg-body-tertiary border-top d-flex justify-content-end gap-2 py-3 px-4"
+                     style="position: sticky; bottom: 0; z-index: 20;">
+                    <a asp-action="Index" class="btn btn-outline-secondary rounded-pill px-4 py-2 d-inline-flex align-items-center justify-content-center gap-1" style="min-width: 120px;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                            <path fill-rule="evenodd" d="M15 8a.5.5 0 0 0-.5-.5H2.707l3.147-3.146a.5.5 0 1 0-.708-.708l-4 4a.5.5 0 0 0 0 .708l4 4a.5.5 0 0 0 .708-.708L2.707 8.5H14.5A.5.5 0 0 0 15 8" />
+                        </svg>
+                        <span>取消返回</span>
+                    </a>
+                    <button type="submit" class="btn btn-success rounded-pill px-4 py-2 fw-semibold d-inline-flex align-items-center justify-content-center gap-1" style="min-width: 120px;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425z" />
+                        </svg>
+                        <span>儲存修改</span>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+
+    <script>
+        const fileInput = document.getElementById('aiPdfFile');
+        const textInput = document.getElementById('aiRawText');
+        const dropZone = document.getElementById('pdfDropZone');
+        const pdfEmptyState = document.getElementById('pdfEmptyState');
+        const pdfSelectedState = document.getElementById('pdfSelectedState');
+        const pdfFileName = document.getElementById('pdfFileName');
+        const btnClearPdf = document.getElementById('btnClearPdf');
+        const sourceBadge = document.getElementById('aiSourceBadge');
+
+        function updateSourceUI() {
+            const hasPdf = fileInput.files.length > 0;
+            const hasText = textInput.value.trim().length > 0;
+
+            if (hasPdf) {
+                pdfEmptyState.classList.add('d-none');
+                pdfSelectedState.classList.remove('d-none');
+                pdfFileName.textContent = fileInput.files[0].name;
+                dropZone.classList.add('has-file');
+                dropZone.classList.remove('border-secondary-subtle', 'border-success');
+                dropZone.classList.add('border-primary');
+                dropZone.style.borderStyle = 'solid';
+            } else {
+                pdfEmptyState.classList.remove('d-none');
+                pdfSelectedState.classList.add('d-none');
+                pdfFileName.textContent = '';
+                dropZone.classList.remove('has-file', 'border-primary', 'border-success');
+                dropZone.classList.add('border-secondary-subtle');
+                dropZone.style.borderStyle = 'dashed';
+            }
+
+            if (hasPdf && hasText) {
+                sourceBadge.textContent = '目前模式：PDF ＋ 補充文字整合分析';
+                sourceBadge.className = 'badge rounded-pill bg-info-subtle text-primary-emphasis border border-primary-subtle px-3 py-2';
+            } else if (hasPdf) {
+                sourceBadge.textContent = '目前模式：僅分析 PDF';
+                sourceBadge.className = 'badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle px-3 py-2';
+            } else if (hasText) {
+                sourceBadge.textContent = '目前模式：僅分析貼上文字';
+                sourceBadge.className = 'badge rounded-pill bg-info-subtle text-primary-emphasis border border-primary-subtle px-3 py-2';
+            } else {
+                sourceBadge.className = 'badge rounded-pill bg-info-subtle text-primary-emphasis border border-primary-subtle d-none px-3 py-2';
+            }
+        }
+
+        fileInput.addEventListener('change', updateSourceUI);
+        textInput.addEventListener('input', updateSourceUI);
+
+        btnClearPdf.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            fileInput.value = '';
+            updateSourceUI();
+        });
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('border-secondary-subtle', 'border-success');
+            dropZone.classList.add('border-primary');
+        });
+        dropZone.addEventListener('dragleave', () => {
+            if (fileInput.files.length === 0) {
+                dropZone.classList.remove('border-primary', 'border-success');
+                dropZone.classList.add('border-secondary-subtle');
+            }
+        });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const files = e.dataTransfer.files;
+            if (files.length > 0 && files[0].type === 'application/pdf') {
+                fileInput.files = files;
+                updateSourceUI();
+            } else if (fileInput.files.length === 0) {
+                dropZone.classList.remove('border-primary', 'border-success');
+                dropZone.classList.add('border-secondary-subtle');
+            }
+        });
+
+        document.getElementById('btnAiExtract').addEventListener('click', async () => {
+            const btn = document.getElementById('btnAiExtract');
+            const spinner = document.getElementById('aiExtractSpinner');
+            const status = document.getElementById('aiExtractStatus');
+
+            const hasPdf = fileInput.files.length > 0;
+            const hasText = textInput.value.trim().length > 0;
+
+            if (!hasPdf && !hasText) {
+                status.className = 'text-danger small fw-medium';
+                status.textContent = '請至少上傳一份 PDF 或貼上部分文字。';
+                return;
+            }
+
+            const formData = new FormData();
+            if (hasPdf) {
+                formData.append('pdfFile', fileInput.files[0]);
+            }
+            if (hasText) {
+                formData.append('rawText', textInput.value.trim());
+            }
+
+            btn.disabled = true;
+            spinner.classList.remove('d-none');
+            status.className = 'text-body-secondary small';
+            status.textContent = (hasPdf && hasText)
+                ? '正在整合 PDF 與補充文字並重新解析中，請稍候...'
+                : '地端模型解析中，約需數秒至數十秒，請稍候...';
+
+            try {
+                const res = await fetch('/Paper/ExtractByAi', {
+                    method: 'POST',
+                    body: formData
+                });
+                const result = await res.json();
+
+                if (!res.ok || !result.success) {
+                    status.className = 'text-danger small fw-medium';
+                    status.textContent = result.error || '解析失敗，請確認 Ollama 是否已啟動。';
+                    return;
+                }
+
+                const rawText = result.rawText || '';
+                const d = result.data;
+                const setVal = (id, val) => {
+                    const el = document.getElementById(id);
+                    if (el && val !== null && val !== undefined) el.value = val;
+                };
+
+                if (d.matchedTopicId) setVal('TopicId', d.matchedTopicId);
+                setVal('PublishYear', d.publishYear);
+                setVal('Title', d.title);
+                setVal('Authors', d.authors);
+                setVal('ExtractedTopic', d.extractedTopic);
+                setVal('Motivation', d.motivation);
+                setVal('Methodology', d.methodology);
+                setVal('Scales', d.scales);
+                setVal('StatisticalMethods', d.statisticalMethods);
+                setVal('Contribution', d.contribution);
+                setVal('FutureWork', d.futureWork);
+                setVal('RawText', rawText);
+
+                document.getElementById('aiPrefilledNotice')?.classList.remove('d-none');
+                status.className = 'text-success small fw-semibold';
+                status.textContent = '重新解析完成！請檢視並微調右側欄位後再點擊「儲存修改」。';
+            } catch (err) {
+                status.className = 'text-danger small fw-medium';
+                status.textContent = '連線發生錯誤：' + err.message;
+            } finally {
+                btn.disabled = false;
+                spinner.classList.add('d-none');
+            }
+        });
+    </script>
+}

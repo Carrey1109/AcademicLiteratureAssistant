@@ -1,0 +1,597 @@
+﻿@model AcademicLiteratureAssistant.Models.User
+@{
+    ViewData["Title"] = "帳號設定";
+    var displayUsername = (ViewBag.InputUsername as string) ?? Model.Username;
+
+    // 預設排列順序（請依你 User Model 或 ViewBag 實際欄位名稱調整）
+    var defaultTopicSort = (ViewBag.DefaultTopicSort as string) ?? "name_asc";
+    var defaultPaperSort = (ViewBag.DefaultPaperSort as string) ?? "created_desc";
+}
+
+<style>
+    .settings-card {
+        border-radius: 1rem;
+        border: 1px solid var(--bs-border-color-translucent);
+        transition: box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+        .settings-card:hover {
+            box-shadow: 0 0.35rem 1.1rem rgba(0, 0, 0, 0.06) !important;
+        }
+
+    .settings-section-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 0.65rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .settings-icon-primary {
+        background-color: rgba(13, 110, 253, 0.12);
+        color: var(--bs-primary);
+    }
+
+    .settings-icon-warning {
+        background-color: rgba(255, 193, 7, 0.16);
+        color: #b45309;
+    }
+
+    [data-bs-theme="dark"] .settings-icon-warning {
+        color: #ffc107;
+    }
+
+    .settings-icon-info {
+        background-color: rgba(99, 102, 241, 0.14);
+        color: #6366f1;
+    }
+
+    [data-bs-theme="dark"] .settings-icon-info {
+        color: #818cf8;
+    }
+
+    .settings-icon-danger {
+        background-color: rgba(220, 53, 69, 0.12);
+        color: var(--bs-danger);
+    }
+
+    .settings-input {
+        border-radius: 0.6rem;
+    }
+
+    .settings-input-group .form-control {
+        border-top-left-radius: 0.6rem;
+        border-bottom-left-radius: 0.6rem;
+    }
+
+    .settings-input-group .toggle-pwd-btn {
+        border-top-right-radius: 0.6rem;
+        border-bottom-right-radius: 0.6rem;
+    }
+
+    .settings-danger-card {
+        border-radius: 1rem;
+        border: 1px solid rgba(220, 53, 69, 0.45);
+        background-color: rgba(220, 53, 69, 0.03);
+    }
+
+    [data-bs-theme="dark"] .settings-danger-card {
+        background-color: rgba(220, 53, 69, 0.08);
+        border-color: rgba(220, 53, 69, 0.55);
+    }
+</style>
+
+<!-- 頁面標題列 -->
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
+    <div>
+        <h2 class="fw-bold mb-1 d-inline-flex align-items-center gap-2">
+            <span class="settings-section-icon settings-icon-primary">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872zM8 10.93a2.929 2.929 0 1 1 0-5.86 2.929 2.929 0 0 1 0 5.858z" />
+                </svg>
+            </span>
+            <span>帳號設定</span>
+        </h2>
+        <p class="text-muted small mb-0 mt-1">管理您的個人帳號資料、登入密碼與系統預設排列方式</p>
+    </div>
+</div>
+
+<!-- 懸浮提示堆疊（成功在上 3 秒、錯誤在下 5 秒） -->
+<div id="floatingAlertStack" class="floating-alert-stack">
+    <div id="settingsSuccessAlert"
+         class="alert alert-success alert-dismissible fade show shadow floating-chat-alert @(TempData["SuccessMessage"] != null ? "" : "d-none")"
+         data-dismiss-ms="3000" role="alert">
+        <div class="alert-text d-flex align-items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="flex-shrink-0" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0m-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z" />
+            </svg>
+            <span id="settingsSuccessText">@TempData["SuccessMessage"]</span>
+        </div>
+        <button type="button" id="closeSuccessAlertBtn" class="btn-close alert-close-btn" aria-label="關閉"></button>
+    </div>
+
+    <div id="settingsErrorAlert"
+         class="alert alert-danger alert-dismissible fade shadow floating-chat-alert @(ViewBag.Error != null ? "show" : "d-none")"
+         data-dismiss-ms="5000" role="alert">
+        <div class="alert-text d-flex align-items-start gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="flex-shrink-0 mt-1" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M8 4a.905.905 0 0 0-.9.995l.35 3.507a.552.552 0 0 0 1.1 0l.35-3.507A.905.905 0 0 0 8 4m.002 6a1 1 0 1 0 0 2 1 1 0 0 0 0-2" />
+            </svg>
+            <span id="settingsErrorText">@ViewBag.Error</span>
+        </div>
+        <button type="button" id="closeErrorAlertBtn" class="btn-close alert-close-btn" aria-label="關閉"></button>
+    </div>
+</div>
+
+<div class="row g-4 align-items-start">
+    <!-- 左側：基本資料 + 變更密碼 -->
+    <div class="col-lg-7">
+        <form id="settingsForm" asp-action="Settings" method="post" class="card card-body shadow-sm p-4 settings-card">
+            <!-- 1. 基本資料 -->
+            <div class="d-flex align-items-center gap-2 border-bottom pb-3 mb-3">
+                <span class="settings-section-icon settings-icon-primary">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6m2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0m4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4m-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10s-3.516.68-4.168 1.332c-.678.678-.83 1.418-.832 1.664z" />
+                    </svg>
+                </span>
+                <div>
+                    <h5 class="mb-0 fw-semibold">基本資料</h5>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label small fw-semibold text-secondary">電子信箱（僅供檢視）</label>
+                <input type="email" value="@Model.Email" class="form-control settings-input bg-body-tertiary" disabled />
+            </div>
+
+            <div class="mb-4">
+                <label for="usernameInput" class="form-label small fw-semibold text-secondary">帳號名稱</label>
+                <input type="text" id="usernameInput" name="username" value="@displayUsername" class="form-control settings-input" required />
+            </div>
+
+            <!-- 2. 變更密碼 -->
+            <div class="d-flex align-items-center gap-2 border-bottom pb-3 mb-3 pt-1">
+                <span class="settings-section-icon settings-icon-warning">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2m3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2" />
+                    </svg>
+                </span>
+                <div>
+                    <h5 class="mb-0 fw-semibold">變更密碼</h5>
+                    <small class="text-muted">若不修改密碼，請將「新密碼」、「確認新密碼」欄位留空</small>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label for="currentPassword" class="form-label small fw-semibold text-secondary">目前密碼</label>
+                <div class="input-group settings-input-group">
+                    <input type="password" id="currentPassword" name="currentPassword" class="form-control @(ViewBag.CurrentPasswordError != null ? "is-invalid" : "")" placeholder="更改任何項目時，請輸入原密碼" required />
+                    <button type="button" class="btn btn-outline-secondary toggle-pwd-btn d-flex align-items-center justify-content-center" data-target="currentPassword" aria-label="顯示密碼" title="顯示密碼">
+                        <svg class="icon-show" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                            <circle cx="12" cy="12" r="3"></circle>
+                        </svg>
+                        <svg class="icon-hide d-none" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                            <line x1="1" y1="1" x2="23" y2="23"></line>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label for="newPassword" class="form-label small fw-semibold text-secondary">新密碼</label>
+                <div class="input-group settings-input-group">
+                    <input type="password" id="newPassword" name="newPassword" class="form-control" placeholder="欲修改密碼時，請輸入新密碼" />
+                    <button type="button" class="btn btn-outline-secondary toggle-pwd-btn d-flex align-items-center justify-content-center" data-target="newPassword" aria-label="顯示密碼" title="顯示密碼">
+                        <svg class="icon-show" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                            <circle cx="12" cy="12" r="3"></circle>
+                        </svg>
+                        <svg class="icon-hide d-none" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                            <line x1="1" y1="1" x2="23" y2="23"></line>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="mb-1">
+                <label for="confirmNewPassword" class="form-label small fw-semibold text-secondary">確認新密碼</label>
+                <div class="input-group settings-input-group">
+                    <input type="password" id="confirmNewPassword" name="confirmNewPassword" class="form-control @(ViewBag.NewPasswordError != null ? "is-invalid" : "")" placeholder="欲修改密碼時，請再次輸入新密碼" />
+                    <button type="button" class="btn btn-outline-secondary toggle-pwd-btn d-flex align-items-center justify-content-center" data-target="confirmNewPassword" aria-label="顯示密碼" title="顯示密碼">
+                        <svg class="icon-show" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                            <circle cx="12" cy="12" r="3"></circle>
+                        </svg>
+                        <svg class="icon-hide d-none" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                            <line x1="1" y1="1" x2="23" y2="23"></line>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <!-- 右側：預設排列順序 + 註銷帳號 + 獨立操作按鈕 -->
+    <div class="col-lg-5 d-flex flex-column gap-4">
+        <!-- 右上卡片：預設排列順序 -->
+        <div class="card card-body shadow-sm p-4 settings-card">
+            <div class="d-flex align-items-center gap-2 border-bottom pb-3 mb-3">
+                <span class="settings-section-icon settings-icon-info">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M3.5 2.5a.5.5 0 0 0-1 0v8.793l-1.146-1.147a.5.5 0 0 0-.708.708l2 1.999.007.007a.497.497 0 0 0 .7-.006l2-2a.5.5 0 0 0-.707-.708L3.5 11.293zm3.5 1a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5M7.5 6a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1zm0 3a.5.5 0 0 0 0 1h3a.5.5 0 0 0 0-1zm0 3a.5.5 0 0 0 0 1h1a.5.5 0 0 0 0-1z" />
+                    </svg>
+                </span>
+                <div>
+                    <h5 class="mb-0 fw-semibold">預設排列順序</h5>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label for="defaultTopicSort" class="form-label small fw-semibold text-secondary">預設主題排列順序</label>
+                <select id="defaultTopicSort" name="defaultTopicSort" form="settingsForm" class="form-select settings-input">
+                    <option value="name_asc" selected="@(defaultTopicSort == "name_asc")">名稱（A → Z）</option>
+                    <option value="name_desc" selected="@(defaultTopicSort == "name_desc")">名稱（Z → A）</option>
+                    <option value="count_desc" selected="@(defaultTopicSort == "count_desc")">文獻數量（多 → 少）</option>
+                    <option value="count_asc" selected="@(defaultTopicSort == "count_asc")">文獻數量（少 → 多）</option>
+                    <option value="created_desc" selected="@(defaultTopicSort == "created_desc")">建立時間（新 → 舊）</option>
+                    <option value="created_asc" selected="@(defaultTopicSort == "created_asc")">建立時間（舊 → 新）</option>
+                </select>
+            </div>
+
+            <div class="mb-2">
+                <label for="defaultPaperSort" class="form-label small fw-semibold text-secondary">預設文獻排列順序</label>
+                <select id="defaultPaperSort" name="defaultPaperSort" form="settingsForm" class="form-select settings-input">
+                    <option value="created_desc" selected="@(defaultPaperSort == "created_desc")">新增時間（新 → 舊）</option>
+                    <option value="created_asc" selected="@(defaultPaperSort == "created_asc")">新增時間（舊 → 新）</option>
+                    <option value="year_desc" selected="@(defaultPaperSort == "year_desc")">出版年份（新 → 舊）</option>
+                    <option value="year_asc" selected="@(defaultPaperSort == "year_asc")">出版年份（舊 → 新）</option>
+                    <option value="title_asc" selected="@(defaultPaperSort == "title_asc")">文獻標題（A → Z）</option>
+                    <option value="title_desc" selected="@(defaultPaperSort == "title_desc")">文獻標題（Z → A）</option>
+                </select>
+            </div>
+
+            <p class="text-muted small mt-2 mb-0">
+                點擊下方「儲存設定」後，進入主題或文獻頁面時將優先套用此預設排序。
+            </p>
+            <div id="unsavedSortWarning" class="text-danger small fw-semibold mt-2 d-none">
+                預設的排列方式尚未儲存，請點擊下方「儲存設定」。
+            </div>
+        </div>
+
+        <!-- 右中卡片：危險區域（註銷帳號） -->
+        <div class="card shadow-sm settings-danger-card">
+            <div class="card-body p-4">
+                <div class="d-flex align-items-center gap-2 border-bottom border-danger-subtle pb-3 mb-3">
+                    <span class="settings-section-icon settings-icon-danger">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5m.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2" />
+                        </svg>
+                    </span>
+                    <h5 class="text-danger mb-0 fw-semibold">註銷帳號</h5>
+                </div>
+                <p class="text-muted small mb-3">
+                    永久刪除您的帳號與相關研究資料，此操作無法復原。
+                </p>
+                <a asp-action="DeleteAccount" class="btn btn-danger rounded-pill px-3 d-inline-flex align-items-center gap-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" />
+                        <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z" />
+                    </svg>
+                    <span>註銷帳號</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- 右下獨立按鈕 -->
+        <div class="d-flex justify-content-end gap-2">
+            <a asp-controller="Home" asp-action="Index" class="btn btn-secondary rounded-pill py-2 px-3 d-inline-flex align-items-center justify-content-center gap-1" style="min-width: 120px;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M15 8a.5.5 0 0 0-.5-.5H2.707l3.147-3.146a.5.5 0 1 0-.708-.708l-4 4a.5.5 0 0 0 0 .708l4 4a.5.5 0 0 0 .708-.708L2.707 8.5H14.5A.5.5 0 0 0 15 8" />
+                </svg>
+                <span>返回首頁</span>
+            </a>
+            <button type="submit" id="btnSaveSettings" form="settingsForm" class="btn btn-primary rounded-pill py-2 px-3 d-inline-flex align-items-center justify-content-center gap-1" style="min-width: 120px;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M10.97 4.97a.75.75 0 0 1 1.07 1.05l-3.99 4.99a.75.75 0 0 1-1.08.02L4.324 8.384a.75.75 0 1 1 1.06-1.06l2.094 2.093 3.473-4.425z" />
+                </svg>
+                <span>儲存設定</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // 支援滑鼠懸停暫停倒數的自動關閉控制（成功 3 秒、錯誤 5 秒）
+        function createHoverAutoDismiss(el, delayMs, onClose) {
+            let timerId = null;
+            let remaining = delayMs;
+            let startTime = 0;
+            let stopped = false;
+
+            function clear() {
+                if (timerId !== null) {
+                    clearTimeout(timerId);
+                    timerId = null;
+                }
+            }
+
+            function start() {
+                if (stopped || timerId !== null) return;
+                startTime = Date.now();
+                timerId = setTimeout(() => {
+                    stopped = true;
+                    timerId = null;
+                    onClose();
+                }, remaining);
+            }
+
+            function pause() {
+                if (stopped || timerId === null) return;
+                clear();
+                remaining = Math.max(0, remaining - (Date.now() - startTime));
+            }
+
+            function stop() {
+                stopped = true;
+                clear();
+                el.removeEventListener('mouseenter', pause);
+                el.removeEventListener('mouseleave', start);
+            }
+
+            el.addEventListener('mouseenter', pause);
+            el.addEventListener('mouseleave', start);
+
+            if (!el.matches(':hover')) {
+                start();
+            }
+
+            return { stop };
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const successAlert = document.getElementById('settingsSuccessAlert');
+            const successText = document.getElementById('settingsSuccessText');
+            const closeSuccessAlertBtn = document.getElementById('closeSuccessAlertBtn');
+            const errorAlert = document.getElementById('settingsErrorAlert');
+            const errorText = document.getElementById('settingsErrorText');
+            const closeErrorAlertBtn = document.getElementById('closeErrorAlertBtn');
+
+            const currentPwdInput = document.getElementById('currentPassword');
+            const newPwdInput = document.getElementById('newPassword');
+            const confirmNewPwdInput = document.getElementById('confirmNewPassword');
+            const topicSortSelect = document.getElementById('defaultTopicSort');
+            const paperSortSelect = document.getElementById('defaultPaperSort');
+            const unsavedSortWarning = document.getElementById('unsavedSortWarning');
+            const saveBtn = document.getElementById('btnSaveSettings');
+            const form = document.getElementById('settingsForm');
+
+            // 記錄進入頁面時已儲存的預設排序值
+            let savedTopicSort = topicSortSelect ? topicSortSelect.value : '';
+            let savedPaperSort = paperSortSelect ? paperSortSelect.value : '';
+
+            function updateUnsavedSortWarning() {
+                if (!unsavedSortWarning || !topicSortSelect || !paperSortSelect) return;
+                const isDirty = (topicSortSelect.value !== savedTopicSort) || (paperSortSelect.value !== savedPaperSort);
+                unsavedSortWarning.classList.toggle('d-none', !isDirty);
+            }
+
+            topicSortSelect?.addEventListener('change', updateUnsavedSortWarning);
+            paperSortSelect?.addEventListener('change', updateUnsavedSortWarning);
+
+            let successController = null;
+            let errorController = null;
+
+            function showNativeWarning(inputEl, message) {
+                if (!inputEl) return;
+                if (message) {
+                    inputEl.classList.add('is-invalid');
+                    inputEl.setCustomValidity(message);
+                    inputEl.reportValidity();
+                } else {
+                    inputEl.classList.remove('is-invalid');
+                    inputEl.setCustomValidity('');
+                }
+            }
+
+            function fadeShowAlert(alertEl) {
+                alertEl.classList.remove('d-none', 'show');
+                void alertEl.offsetWidth; // 強制 reflow，確保每次都能重新觸發 fade-in
+                alertEl.classList.add('show');
+            }
+
+            function fadeHideAlert(alertEl, textEl, instant = false) {
+                if (instant || alertEl.classList.contains('d-none')) {
+                    alertEl.classList.remove('show');
+                    alertEl.classList.add('d-none');
+                    if (textEl) textEl.textContent = '';
+                    return;
+                }
+                alertEl.classList.remove('show');
+                setTimeout(() => {
+                    if (!alertEl.classList.contains('show')) {
+                        alertEl.classList.add('d-none');
+                        if (textEl) textEl.textContent = '';
+                    }
+                }, 150);
+            }
+
+            function hideSuccessAlert(instant = false) {
+                if (successController) {
+                    successController.stop();
+                    successController = null;
+                }
+                fadeHideAlert(successAlert, successText, instant);
+            }
+
+            function showSuccessAlert(message) {
+                hideSuccessAlert(true);
+                successText.textContent = message;
+                fadeShowAlert(successAlert);
+                const delay = parseInt(successAlert.dataset.dismissMs || '3000', 10);
+                successController = createHoverAutoDismiss(successAlert, delay, () => hideSuccessAlert(false));
+            }
+
+            function hideErrorAlert(instant = false) {
+                if (errorController) {
+                    errorController.stop();
+                    errorController = null;
+                }
+                fadeHideAlert(errorAlert, errorText, instant);
+            }
+
+            function showErrorAlert(message) {
+                if (!message) {
+                    hideErrorAlert(false);
+                    return;
+                }
+                hideErrorAlert(true);
+                errorText.textContent = message;
+                fadeShowAlert(errorAlert);
+                const delay = parseInt(errorAlert.dataset.dismissMs || '5000', 10);
+                errorController = createHoverAutoDismiss(errorAlert, delay, () => hideErrorAlert(false));
+            }
+
+            closeSuccessAlertBtn?.addEventListener('click', () => hideSuccessAlert(false));
+            closeErrorAlertBtn?.addEventListener('click', () => hideErrorAlert(false));
+
+            // 若由後端 TempData 載入成功／錯誤訊息，一樣啟動懸浮自動關閉
+            if (!successAlert.classList.contains('d-none') && successText.textContent.trim() !== '') {
+                const delay = parseInt(successAlert.dataset.dismissMs || '3000', 10);
+                successController = createHoverAutoDismiss(successAlert, delay, () => hideSuccessAlert(false));
+            }
+            if (!errorAlert.classList.contains('d-none') && errorText.textContent.trim() !== '') {
+                const delay = parseInt(errorAlert.dataset.dismissMs || '5000', 10);
+                errorController = createHoverAutoDismiss(errorAlert, delay, () => hideErrorAlert(false));
+            }
+
+            // 「目前密碼」空白時的原生氣泡提示
+            currentPwdInput.addEventListener('invalid', function () {
+                if (currentPwdInput.validity.valueMissing) {
+                    currentPwdInput.setCustomValidity('目前密碼不可留空');
+                }
+            });
+
+            // 重新編輯對應欄位時，立即清除原生驗證訊息與紅框
+            currentPwdInput.addEventListener('input', function () {
+                showNativeWarning(currentPwdInput, '');
+            });
+
+            function clearNewPwdWarning() {
+                showNativeWarning(confirmNewPwdInput, '');
+            }
+            newPwdInput.addEventListener('input', clearNewPwdWarning);
+            confirmNewPwdInput.addEventListener('input', clearNewPwdWarning);
+
+            // 非同步送出表單
+            form.addEventListener('submit', async function (e) {
+                e.preventDefault();
+
+                // 清除上次的自訂驗證狀態
+                showNativeWarning(currentPwdInput, '');
+                showNativeWarning(confirmNewPwdInput, '');
+
+                // 1. 檢查「目前密碼」不可留空（若只打空白字元也攔截）
+                if (!currentPwdInput.value.trim()) {
+                    hideSuccessAlert();
+                    showNativeWarning(currentPwdInput, '目前密碼不可留空');
+                    return;
+                }
+
+                // 2. 若有輸入新密碼或確認新密碼，檢查是否相符
+                const isChangingPassword = newPwdInput.value !== '' || confirmNewPwdInput.value !== '';
+                if (isChangingPassword && newPwdInput.value !== confirmNewPwdInput.value) {
+                    hideSuccessAlert();
+                    showNativeWarning(confirmNewPwdInput, '確認新密碼與新密碼不相符！');
+                    return;
+                }
+
+                saveBtn.disabled = true;
+
+                try {
+                    const formData = new FormData(form);
+                    const res = await fetch(form.action, {
+                        method: 'POST',
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: formData
+                    });
+
+                    const result = await res.json();
+
+                    if (!res.ok || !result.success) {
+                        hideSuccessAlert();
+                        showErrorAlert(result.error || '');
+
+                        if (result.currentPasswordError) {
+                            showNativeWarning(currentPwdInput, result.currentPasswordError);
+                        } else if (result.newPasswordError) {
+                            showNativeWarning(confirmNewPwdInput, result.newPasswordError);
+                        }
+                        return;
+                    }
+
+                    // 儲存成功：更新排序基準值並隱藏未儲存紅字
+                    if (topicSortSelect) {
+                        savedTopicSort = result.defaultTopicSort || topicSortSelect.value;
+                    }
+                    if (paperSortSelect) {
+                        savedPaperSort = result.defaultPaperSort || paperSortSelect.value;
+                    }
+                    updateUnsavedSortWarning();
+
+                    // 清除所有錯誤提示與密碼欄，並跳出懸浮綠框（3 秒關閉）
+                    hideErrorAlert();
+                    showNativeWarning(currentPwdInput, '');
+                    showNativeWarning(confirmNewPwdInput, '');
+
+                    currentPwdInput.value = '';
+                    newPwdInput.value = '';
+                    confirmNewPwdInput.value = '';
+
+                    showSuccessAlert(result.message || '帳號設定已成功儲存！');
+
+                    // 儲存成功後，清除列表頁的前端排序暫存，避免跳轉回去被舊排序覆蓋
+                    sessionStorage.removeItem('paperSortBy');
+                    sessionStorage.removeItem('topicSortBy');
+                } catch (err) {
+                    hideSuccessAlert();
+                    showErrorAlert('儲存時發生連線錯誤，請稍後再試。');
+                } finally {
+                    saveBtn.disabled = false;
+                }
+            });
+        });
+
+        // 顯示／隱藏密碼切換按鈕邏輯
+        document.querySelectorAll('.toggle-pwd-btn').forEach(btn => {
+            btn.addEventListener('click', function () {
+                const targetInput = document.getElementById(btn.getAttribute('data-target'));
+                const showIcon = btn.querySelector('.icon-show');
+                const hideIcon = btn.querySelector('.icon-hide');
+
+                const isHidden = targetInput.type === 'password';
+                if (isHidden) {
+                    targetInput.type = 'text';
+                    showIcon.classList.add('d-none');
+                    hideIcon.classList.remove('d-none');
+                    btn.setAttribute('aria-label', '隱藏密碼');
+                    btn.setAttribute('title', '隱藏密碼');
+                } else {
+                    targetInput.type = 'password';
+                    showIcon.classList.remove('d-none');
+                    hideIcon.classList.add('d-none');
+                    btn.setAttribute('aria-label', '顯示密碼');
+                    btn.setAttribute('title', '顯示密碼');
+                }
+            });
+        });
+    </script>
+}

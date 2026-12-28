@@ -1,0 +1,159 @@
+﻿@model AcademicLiteratureAssistant.Models.ChatFolder
+@{
+    var allFolders = ViewData["AllFolders"] as List<AcademicLiteratureAssistant.Models.ChatFolder> ?? new();
+    var allSessions = ViewData["AllSessions"] as List<AcademicLiteratureAssistant.Models.ChatSession> ?? new();
+    var activeSessionId = ViewData["ActiveSessionId"] as string ?? "";
+    var activeFolderId = Context.Request.Query["folderId"].ToString();
+
+    var pinnedSubFolders = allFolders
+    .Where(x => x.ParentFolderId == Model.FolderId && x.IsPinned)
+    .OrderBy(x => x.FolderName).ToList();
+
+    var pinnedSessions = allSessions
+        .Where(s => s.FolderId == Model.FolderId && s.IsPinned)
+        .OrderBy(s => s.Title).ToList();
+
+    var normalSubFolders = allFolders
+        .Where(x => x.ParentFolderId == Model.FolderId && !x.IsPinned)
+        .OrderByDescending(x => x.UpdatedAt).ToList(); // 最新置頂
+
+    var normalSessions = allSessions
+        .Where(s => s.FolderId == Model.FolderId && !s.IsPinned)
+        .OrderByDescending(s => s.UpdatedAt).ToList(); // 最新置頂
+
+    // 計算此資料夾底下的子資料夾與對話總數
+    var totalCount = pinnedSubFolders.Count + pinnedSessions.Count + normalSubFolders.Count + normalSessions.Count;
+}
+
+<div class="mb-1">
+    <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded folder-row @(activeFolderId == Model.FolderId.ToString() ? "active" : "")"
+         data-folder-id="@Model.FolderId">
+        <button class="btn btn-sm btn-link text-body-secondary p-0 me-1 text-decoration-none"
+                type="button" data-bs-toggle="collapse" data-bs-target="#folder_@Model.FolderId" title="展開/收合">
+            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16">
+                <path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708" />
+            </svg>
+        </button>
+
+        <!-- ★ 點擊資料夾時：若處於「移動模式」則直接把目標移進此資料夾 -->
+        <a asp-controller="Chat" asp-action="Index" asp-route-folderId="@Model.FolderId"
+           id="folderLabel_@Model.FolderId"
+           class="text-decoration-none text-body text-truncate flex-grow-1 small sidebar-folder-target"
+           data-target-folder-id="@Model.FolderId">
+            @(Model.IsPinned ? "📌 " : "")@Model.FolderName
+            <span class="badge bg-secondary-subtle text-body ms-1">@totalCount</span>
+        </a>
+        <input type="text" id="folderEditInput_@Model.FolderId"
+               class="form-control form-control-sm d-none flex-grow-1 me-1"
+               value="@Model.FolderName" maxlength="100"
+               onkeydown="handleRenameFolderKey(event, @Model.FolderId)"
+               onblur="submitRenameFolderInline(@Model.FolderId)" />
+
+        <div class="dropdown flex-shrink-0">
+            <button type="button"
+                    class="btn btn-sm btn-link text-body-secondary p-0 px-1 border-0 chat-more-btn"
+                    data-bs-toggle="dropdown"
+                    data-bs-popper-config='{"strategy":"fixed"}'
+                    aria-expanded="false" title="資料夾操作">
+                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16">
+                    <path d="M9.5 13a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0m0-5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0m0-5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0" />
+                </svg>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end sidebar-dropdown-menu shadow-sm">
+                <li>
+                    <form asp-controller="Chat" asp-action="ToggleFolderPin" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="folderId" value="@Model.FolderId" />
+                        <button type="submit" class="dropdown-item">@(Model.IsPinned ? "取消釘選" : "釘選")</button>
+                    </form>
+                </li>
+                <li>
+                    <button type="button" class="dropdown-item" onclick="startRenameFolderInline(@Model.FolderId)">
+                        重新命名
+                    </button>
+                </li>
+                <li>
+                    <button type="button" class="dropdown-item" onclick="enterMoveMode('folder', @Model.FolderId, '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Model.FolderName))')">
+                        移至其他資料夾
+                    </button>
+                </li>
+                <li>
+                    <button type="button" class="dropdown-item" onclick="showInlineNewFolder(@Model.FolderId)">
+                        新增子資料夾
+                    </button>
+                </li>
+                <li><hr class="dropdown-divider" /></li>
+                <li>
+                    <form asp-controller="Chat" asp-action="DeleteFolder" method="post"
+                          onsubmit="return confirm('刪除資料夾後，裡面的子資料夾與對話會移回上一層，確定刪除？');">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="folderId" value="@Model.FolderId" />
+                        <li>
+                            <button type="button"
+                                    class="dropdown-item text-danger"
+                                    onclick="openDeleteFolderModal(@Model.FolderId, '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Model.FolderName))')">
+                                刪除
+                            </button>
+                        </li>
+                    </form>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="collapse show ps-3" id="folder_@Model.FolderId">
+        <!-- ★ 在目前資料夾下方縮排的新增子資料夾位置 -->
+        <div id="subFolderAnchor_@Model.FolderId"></div>
+
+        @foreach (var sub in pinnedSubFolders)
+        {
+            @await Html.PartialAsync("_ChatFolderTree", sub, new ViewDataDictionary(ViewData)
+            {
+                ["AllFolders"] = allFolders,
+                ["AllSessions"] = allSessions,
+                ["ActiveSessionId"] = activeSessionId
+            })
+        }
+        @foreach (var s in pinnedSessions)
+        {
+            <div class="chat-item d-flex align-items-center justify-content-between rounded px-2 py-1 mb-1 @(activeSessionId == s.SessionId.ToString() ? "active" : "")">
+                <a asp-controller="Chat" asp-action="Index" asp-route-sessionId="@s.SessionId"
+                   id="sessionLabel_@s.SessionId"
+                   class="text-decoration-none text-body text-truncate flex-grow-1 small" title="@s.Title">
+                    📌 @s.Title
+                </a>
+                <input type="text" id="sessionEditInput_@s.SessionId"
+                       class="form-control form-control-sm d-none flex-grow-1 me-1"
+                       value="@s.Title" maxlength="100"
+                       onkeydown="handleRenameSessionKey(event, @s.SessionId)"
+                       onblur="submitRenameSessionInline(@s.SessionId)" />
+                @await Html.PartialAsync("_ChatItemMenu", s, new ViewDataDictionary(ViewData) { ["Folders"] = allFolders })
+            </div>
+        }
+        @foreach (var sub in normalSubFolders)
+        {
+            @await Html.PartialAsync("_ChatFolderTree", sub, new ViewDataDictionary(ViewData)
+            {
+                ["AllFolders"] = allFolders,
+                ["AllSessions"] = allSessions,
+                ["ActiveSessionId"] = activeSessionId
+            })
+        }
+        @foreach (var s in normalSessions)
+        {
+            <div class="chat-item d-flex align-items-center justify-content-between rounded px-2 py-1 mb-1 @(activeSessionId == s.SessionId.ToString() ? "active" : "")">
+                <a asp-controller="Chat" asp-action="Index" asp-route-sessionId="@s.SessionId"
+                   id="sessionLabel_@s.SessionId"
+                   class="text-decoration-none text-body text-truncate flex-grow-1 small" title="@s.Title">
+                    @s.Title
+                </a>
+                <input type="text" id="sessionEditInput_@s.SessionId"
+                       class="form-control form-control-sm d-none flex-grow-1 me-1"
+                       value="@s.Title" maxlength="100"
+                       onkeydown="handleRenameSessionKey(event, @s.SessionId)"
+                       onblur="submitRenameSessionInline(@s.SessionId)" />
+                @await Html.PartialAsync("_ChatItemMenu", s, new ViewDataDictionary(ViewData) { ["Folders"] = allFolders })
+            </div>
+        }
+    </div>
+</div>

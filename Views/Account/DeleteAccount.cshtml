@@ -1,0 +1,29 @@
+﻿@model AcademicLiteratureAssistant.Models.User
+@{
+    ViewData["Title"] = "註銷帳號確認";
+}
+
+<div class="row justify-content-center mt-4">
+    <div class="col-md-6">
+        <div class="card border-danger shadow-sm">
+            <div class="card-header bg-danger text-white fw-bold">
+                註銷帳號確認
+            </div>
+            <div class="card-body">
+                <h5 class="card-title mb-3">確定要註銷您的帳號嗎？</h5>
+                <p class="card-text">
+                    帳號名稱：<strong>@Model.Username</strong><br />
+                    電子信箱：<strong>@Model.Email</strong>
+                </p>
+                <div class="alert alert-warning small">
+                    注意：此操作無法復原，您的帳號以及相關資料可能會一併被永久移除。
+                </div>
+
+                <form asp-action="DeleteAccount" method="post" class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-danger">確認註銷帳號</button>
+                    <a asp-action="Settings" class="btn btn-secondary">取消，返回設定頁面</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

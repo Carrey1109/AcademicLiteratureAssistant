@@ -1,0 +1,65 @@
+﻿@model AcademicLiteratureAssistant.Models.Topic
+@{
+    ViewData["Title"] = "編輯研究主題";
+}
+
+<div class="row justify-content-center my-5">
+    <div class="col-12 col-sm-10 col-md-8 col-lg-6">
+        <div class="card shadow-sm border-0 rounded-4 overflow-hidden">
+            <!-- 頂部柔和強調條 -->
+            <div class="card-header bg-success-subtle border-0 py-4 px-4 text-center">
+                <h2 class="h4 fw-bold text-success-emphasis mb-1">編輯研究主題</h2>
+                <p class="small text-body-secondary mb-0">修改主題名稱與納入標準，協助 AI 精準篩選與分析文獻</p>
+            </div>
+
+            <div class="card-body p-4 p-md-5">
+                <form asp-action="Edit" method="post">
+                    @* 請依你的 Topic Model 主鍵名稱調整（例如 TopicId 或 Id） *@
+                    <input type="hidden" asp-for="TopicId" />
+
+                    <!-- 主題名稱 -->
+                    <div class="mb-4">
+                        <label asp-for="TopicName" class="form-label fw-semibold">
+                            自訂主題名稱 <span class="text-danger">*</span>
+                        </label>
+                        <input asp-for="TopicName"
+                               class="form-control form-control-lg fs-6"
+                               placeholder="例如：生成式 AI 於醫學教育之應用"
+                               required />
+                        <span asp-validation-for="TopicName" class="text-danger small mt-1 d-block"></span>
+                    </div>
+
+                    <!-- 納入標準定義 -->
+                    <div class="mb-4">
+                        <div class="d-flex justify-content-between align-items-baseline mb-2">
+                            <label asp-for="CustomDefinition" class="form-label fw-semibold mb-0">
+                                納入標準定義
+                            </label>
+                            <span class="badge rounded-pill bg-body-tertiary text-body-secondary border fw-normal">
+                                供 AI 判斷相關性
+                            </span>
+                        </div>
+                        <textarea asp-for="CustomDefinition"
+                                  class="form-control"
+                                  rows="8"
+                                  style="line-height: 1.65;"
+                                  placeholder="例如：&#10;1. 必須包含實證實驗數據&#10;2. 研究對象為大學部學生&#10;3. 排除純文獻回顧或研討會摘要..."></textarea>
+                        <div class="form-text text-muted small mt-2">
+                            建議明確寫出「納入條件」與「排除條件」，分點撰寫效果更好。
+                        </div>
+                    </div>
+
+                    <!-- 底部操作按鈕 -->
+                    <div class="d-flex gap-3 pt-3 border-top mt-4">
+                        <a asp-action="Index" class="btn btn-outline-secondary rounded-pill py-2 flex-fill fw-medium">
+                            返回列表
+                        </a>
+                        <button type="submit" class="btn btn-success rounded-pill py-2 flex-fill fw-semibold shadow-sm">
+                            儲存變更
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

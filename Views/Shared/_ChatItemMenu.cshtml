@@ -1,0 +1,45 @@
+﻿@model AcademicLiteratureAssistant.Models.ChatSession
+<div class="dropdown flex-shrink-0">
+    <button type="button"
+            class="btn btn-sm btn-link text-body-secondary p-0 px-1 border-0 chat-more-btn"
+            data-bs-toggle="dropdown"
+            data-bs-popper-config='{"strategy":"fixed"}'
+            aria-expanded="false"
+            title="對話操作">
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16">
+            <path d="M9.5 13a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0m0-5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0m0-5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0" />
+        </svg>
+    </button>
+    <ul class="dropdown-menu dropdown-menu-end sidebar-dropdown-menu shadow-sm">
+        <li>
+            <form asp-controller="Chat" asp-action="TogglePin" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="sessionId" value="@Model.SessionId" />
+                <button type="submit" class="dropdown-item">@(Model.IsPinned ? "取消釘選" : "釘選")</button>
+            </form>
+        </li>
+        <li>
+            <button type="button" class="dropdown-item" onclick="startRenameSessionInline(@Model.SessionId)">
+                重新命名
+            </button>
+        </li>
+        <li>
+            <button type="button" class="dropdown-item" onclick="enterMoveMode('session', @Model.SessionId, '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Model.Title))')">
+                移至其他資料夾
+            </button>
+        </li>
+        <li>
+            <button type="button" class="dropdown-item"
+                    onclick="openShareChatModal(@Model.SessionId, '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Model.Title))')">
+                分享
+            </button>
+        </li>
+        <li><hr class="dropdown-divider" /></li>
+        <li>
+            <button type="button" class="dropdown-item text-danger"
+                    onclick="openDeleteChatModal(@Model.SessionId, '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Model.Title))')">
+                刪除
+            </button>
+        </li>
+    </ul>
+</div>

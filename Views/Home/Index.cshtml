@@ -1,0 +1,484 @@
+﻿@inject AcademicLiteratureAssistant.Data.ApplicationDbContext DbContext
+@{
+    ViewData["Title"] = "系統首頁";
+    var userId = Context.Session.GetInt32("UserId");
+
+    // 1. 依主題統計文獻數（由多到少）
+    var topicStats = userId.HasValue
+        ? DbContext.Topics
+            .Where(t => t.UserId == userId)
+            .Select(t => new { Name = t.TopicName, Count = t.Papers.Count })
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Name)
+            .ToList()
+        : new[] { new { Name = "", Count = 0 } }.Take(0).ToList();
+
+    // 2. 依年份統計文獻數（由舊到新，方便看趨勢）
+    var yearStatsRaw = userId.HasValue
+        ? DbContext.Papers
+            .Where(p => p.Topic != null && p.Topic.UserId == userId)
+            .GroupBy(p => p.PublishYear)
+            .Select(g => new { Year = g.Key, Count = g.Count() })
+            .ToList()
+        : new[] { new { Year = (int?)null, Count = 0 } }.Take(0).ToList();
+
+    var yearStats = yearStatsRaw
+        .OrderBy(x => x.Year ?? int.MaxValue)
+        .Select(x => new
+        {
+            Label = x.Year.HasValue ? $"{x.Year.Value}" : "未填寫",
+            Count = x.Count
+        })
+        .ToList();
+
+    var topicCount = topicStats.Count;
+    var paperCount = topicStats.Sum(x => x.Count);
+    var pendingPaperCount = userId.HasValue
+        ? DbContext.PaperShares.Count(s => s.ReceiverUserId == userId && s.Status == "Pending")
+        : 0;
+    var pendingChatCount = userId.HasValue
+        ? DbContext.ChatShares.Count(s => s.ReceiverUserId == userId && s.Status == "Pending")
+        : 0;
+    var totalPendingCount = pendingPaperCount + pendingChatCount;
+
+    // 與 Topic / Paper 頁面一致的圓餅圖配色
+    string[] chartColors = new[]
+    {
+        "#0d6efd", "#198754", "#6366f1", "#fd7e14",
+        "#0dcaf0", "#dc3545", "#20c997", "#6f42c1",
+        "#ffc107", "#adb5bd"
+    };
+
+    var topicLabelsJson = System.Text.Json.JsonSerializer.Serialize(topicStats.Select(x => x.Name));
+    var topicDataJson = System.Text.Json.JsonSerializer.Serialize(topicStats.Select(x => x.Count));
+    var topicColorsJson = System.Text.Json.JsonSerializer.Serialize(
+        topicStats.Select((_, i) => chartColors[i % chartColors.Length])
+    );
+
+    var yearLabelsJson = System.Text.Json.JsonSerializer.Serialize(yearStats.Select(x => x.Label));
+    var yearDataJson = System.Text.Json.JsonSerializer.Serialize(yearStats.Select(x => x.Count));
+}
+
+<div class="container py-5" style="max-width: 1120px;">
+    <!-- 1. 極簡歡迎區 + 右側精簡數據徽章 -->
+    <div class="d-flex flex-column flex-md-row align-items-center align-items-md-end justify-content-between gap-3 mb-4">
+        <div class="text-center text-md-start">
+            <h1 class="display-6 fw-bold mb-2">歡迎回來，@ViewBag.Username！</h1>
+            <p class="text-body-secondary mb-0">
+                請選擇要前往的研究模組，或從下方快速處理收件夾與帳號設定。
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-center justify-content-md-end gap-2">
+            <a asp-controller="Topic" asp-action="Index"
+               class="badge rounded-pill bg-body-tertiary text-body border text-decoration-none fw-normal px-3 py-2">
+                主題 <strong class="ms-1 text-success">@topicCount</strong>
+            </a>
+            <a asp-controller="Paper" asp-action="Index"
+               class="badge rounded-pill bg-body-tertiary text-body border text-decoration-none fw-normal px-3 py-2">
+                文獻 <strong class="ms-1 text-primary">@paperCount</strong>
+            </a>
+            <a asp-controller="Share" asp-action="Inbox"
+               class="badge rounded-pill text-decoration-none fw-normal px-3 py-2 border @(totalPendingCount > 0 ? "bg-danger-subtle text-danger-emphasis border-danger-subtle" : "bg-body-tertiary text-body")">
+                待處理 <strong class="ms-1">@totalPendingCount</strong>
+            </a>
+        </div>
+    </div>
+
+    <!-- 2. 可視化數據概況（雙圖表） -->
+    <div class="row row-cols-1 row-cols-lg-2 g-4 mb-5">
+        <!-- 左圖：研究主題文獻占比（甜甜圈圖） -->
+        <div class="col">
+            <div class="card h-100 border shadow-sm rounded-4">
+                <div class="card-body p-4 d-flex flex-column">
+                    <div class="d-flex align-items-center justify-content-between mb-3">
+                        <h6 class="fw-bold mb-0">研究主題分布</h6>
+                        <a asp-controller="Topic" asp-action="Index" class="small text-decoration-none text-body-secondary">檢視全部 →</a>
+                    </div>
+
+                    @if (paperCount == 0)
+                    {
+                        <div class="flex-grow-1 d-flex align-items-center justify-content-center text-body-secondary small py-4">
+                            尚未有文獻資料，新增文獻後將自動顯示主題占比。
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="row align-items-center g-3 flex-grow-1">
+                            <div class="col-5 d-flex justify-content-center">
+                                <div style="position: relative; width: 150px; height: 150px;">
+                                    <canvas id="homeTopicChart"></canvas>
+                                    <div class="position-absolute top-50 start-50 translate-middle text-center pe-none">
+                                        <div class="fs-4 fw-bold lh-1">@topicCount</div>
+                                        <div class="text-body-secondary" style="font-size: 0.7rem;">個主題</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-7">
+                                <div class="d-flex flex-column gap-2" style="max-height: 155px; overflow-y: auto;">
+                                    @for (int i = 0; i < topicStats.Count; i++)
+                                    {
+                                        var stat = topicStats[i];
+                                        var color = chartColors[i % chartColors.Length];
+                                        var pct = paperCount > 0 ? Math.Round(stat.Count * 100.0 / paperCount, 1) : 0;
+                                        var pctStr = pct.ToString("0.0");
+                                        var pctWidth = pct.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+
+                                        <div class="py-1 px-2 rounded hover-bg-subtle">
+                                            <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                                <div class="d-flex align-items-center gap-2 min-w-0">
+                                                    <span class="rounded-circle flex-shrink-0"
+                                                          style="width: 10px; height: 10px; background-color: @color;"></span>
+                                                    <span class="text-truncate fw-medium small" title="@stat.Name">@stat.Name</span>
+                                                </div>
+                                                <div class="text-nowrap small flex-shrink-0">
+                                                    <span class="fw-bold" style="color: @color;">@stat.Count</span> 篇
+                                                    <span class="text-muted">(@pctStr%)</span>
+                                                </div>
+                                            </div>
+                                            <div class="progress" style="height: 5px;">
+                                                <div class="progress-bar rounded-pill" role="progressbar"
+                                                     style="width: @pctWidth%; background-color: @color;"
+                                                     aria-valuenow="@pctWidth" aria-valuemin="0" aria-valuemax="100"></div>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- 右圖：文獻發表年份趨勢（長條圖） -->
+        <div class="col">
+            <div class="card h-100 border shadow-sm rounded-4">
+                <div class="card-body p-4 d-flex flex-column">
+                    <div class="d-flex align-items-center justify-content-between mb-3">
+                        <div class="d-flex align-items-baseline gap-2">
+                            <h6 class="fw-bold mb-0">文獻年份分布</h6>
+                            <span class="small text-body-secondary">
+                                共 <strong class="text-primary fs-6">@paperCount</strong> 篇文獻
+                            </span>
+                        </div>
+                        <a asp-controller="Paper" asp-action="Index" class="small text-decoration-none text-body-secondary">前往檢索 →</a>
+                    </div>
+
+                    @if (paperCount == 0)
+                    {
+                        <div class="flex-grow-1 d-flex align-items-center justify-content-center text-body-secondary small py-4">
+                            尚未有文獻資料，新增文獻後將自動顯示年份趨勢。
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="flex-grow-1 d-flex align-items-center" style="position: relative; min-height: 155px;">
+                            <canvas id="homeYearChart"></canvas>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. 第一組：研究工作區（3 欄大卡片） -->
+    <div class="mb-5">
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <span class="small fw-bold text-body-secondary" style="letter-spacing: 0.08em;">研究工作區</span>
+            <hr class="flex-grow-1 my-0 opacity-25" />
+        </div>
+
+        <div class="row row-cols-1 row-cols-lg-3 g-4">
+            <!-- 自訂主題管理 -->
+            <div class="col">
+                <div class="card h-100 border shadow-sm home-grid-card rounded-4">
+                    <div class="card-body d-flex flex-column p-4">
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <div class="rounded-3 bg-success-subtle text-success-emphasis d-flex align-items-center justify-content-center flex-shrink-0"
+                                 style="width: 48px; height: 48px;">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                    <path d="M1 2.828c.885-.37 2.154-.769 3.388-.893 1.33-.134 2.458.063 3.112.752v9.746c-.935-.53-2.12-.603-3.213-.493-1.18.12-2.37.461-3.287.811zm7.5-.141c.654-.689 1.782-.886 3.112-.752 1.234.124 2.503.523 3.388.893v9.923c-.918-.35-2.107-.692-3.287-.81-1.094-.111-2.278-.039-3.213.492zM8 1.783C7.015.936 5.587.81 4.287.94c-1.514.153-3.042.672-3.994 1.105A.5.5 0 0 0 0 2.5v11a.5.5 0 0 0 .707.455c.882-.4 2.303-.881 3.68-1.02 1.409-.142 2.59.087 3.223.877a.5.5 0 0 0 .78 0c.633-.79 1.814-1.019 3.222-.877 1.378.139 2.8.62 3.681 1.02A.5.5 0 0 0 16 13.5v-11a.5.5 0 0 0-.293-.455c-.952-.433-2.48-.952-3.994-1.105C10.413.809 8.985.936 8 1.783" />
+                                </svg>
+                            </div>
+                            <h5 class="card-title fw-bold mb-0">自訂主題管理</h5>
+                        </div>
+
+                        <p class="card-text text-body-secondary flex-grow-1 mb-4" style="line-height: 1.65;">
+                            維護研究主題與納入標準定義（Custom Definition），並透過統計圖表掌握主題分布。
+                        </p>
+
+                        <div class="d-flex align-items-center justify-content-between gap-2 pt-3 border-top">
+                            <a asp-controller="Topic" asp-action="Index" class="btn btn-success px-3 text-nowrap">
+                                進入管理
+                            </a>
+                            <a asp-controller="Topic" asp-action="Create" class="btn btn-link text-success text-decoration-none fw-semibold text-nowrap px-2">
+                                ＋ 新增主題
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 文獻檢索與橫向比較 -->
+            <div class="col">
+                <div class="card h-100 border shadow-sm home-grid-card rounded-4">
+                    <div class="card-body d-flex flex-column p-4">
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <div class="rounded-3 bg-primary-subtle text-primary-emphasis d-flex align-items-center justify-content-center flex-shrink-0"
+                                 style="width: 48px; height: 48px;">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                    <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0" />
+                                </svg>
+                            </div>
+                            <h5 class="card-title fw-bold mb-0">文獻檢索與比較</h5>
+                        </div>
+
+                        <p class="card-text text-body-secondary flex-grow-1 mb-4" style="line-height: 1.65;">
+                            透過 PDF 與文字整合 AI 解析建檔，支援多條件篩選、橫向並排對照與分享。
+                        </p>
+
+                        <div class="d-flex align-items-center justify-content-between gap-2 pt-3 border-top">
+                            <a asp-controller="Paper" asp-action="Index" class="btn btn-primary px-3 text-nowrap">
+                                進入檢索
+                            </a>
+                            <a asp-controller="Paper" asp-action="Create" class="btn btn-link text-primary text-decoration-none fw-semibold text-nowrap px-2">
+                                ＋ 新增文獻
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AI 聊天室 -->
+            <div class="col">
+                <div class="card h-100 border shadow-sm home-grid-card rounded-4">
+                    <div class="card-body d-flex flex-column p-4">
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                                 style="width: 48px; height: 48px; background-color: rgba(99, 102, 241, 0.14); color: #6366f1;">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                    <path d="M5 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0m4 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0m3 1a1 1 0 1 0 0-2 1 1 0 0 0 0 2" />
+                                    <path d="m2.165 15.803.02-.004c1.83-.363 2.948-.842 3.468-1.105A9 9 0 0 0 8 15c4.418 0 8-3.134 8-7s-3.582-7-8-7-8 3.134-8 7c0 1.76.743 3.37 1.97 4.6a10.4 10.4 0 0 1-.524 2.318l-.003.011a11 11 0 0 1-.244.637c-.079.186.074.394.273.362a22 22 0 0 0 .693-.125m.8-3.108a1 1 0 0 0-.287-.801C1.618 10.83 1 9.468 1 8c0-3.192 3.004-6 7-6s7 2.808 7 6-3.004 6-7 6a8 8 0 0 1-2.088-.272 1 1 0 0 0-.711.074c-.387.196-1.24.57-2.634.893a11 11 0 0 0 .398-2" />
+                                </svg>
+                            </div>
+                            <h5 class="card-title fw-bold mb-0">AI 聊天室</h5>
+                        </div>
+
+                        <p class="card-text text-body-secondary flex-grow-1 mb-4" style="line-height: 1.65;">
+                            挑選論文進行深度問答與跨篇討論，支援自訂對話資料夾、釘選與分享紀錄。
+                        </p>
+
+                        <div class="d-flex align-items-center justify-content-between gap-2 pt-3 border-top">
+                            <a asp-controller="Chat" asp-action="Index" class="btn px-3 text-white text-nowrap" style="background-color: #6366f1;">
+                                進入聊天室
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. 第二組：左側「收件夾」｜右側「帳號」（1:1 並排，各自上下排列） -->
+    <div class="row row-cols-1 row-cols-lg-2 g-4">
+        <!-- 左側：收件夾 -->
+        <div class="col">
+            <div class="d-flex align-items-center gap-2 mb-3">
+                <span class="small fw-bold text-body-secondary" style="letter-spacing: 0.08em;">收件夾</span>
+                <hr class="flex-grow-1 my-0 opacity-25" />
+            </div>
+
+            <div class="d-flex flex-column gap-3">
+                <!-- 論文收件夾 -->
+                <a asp-controller="Share" asp-action="Inbox"
+                   class="card text-decoration-none text-body bg-body-tertiary border home-grid-card rounded-3">
+                    <div class="card-body d-flex align-items-center gap-3 p-3">
+                        <div class="rounded-3 bg-body border text-primary d-flex align-items-center justify-content-center flex-shrink-0"
+                             style="width: 40px; height: 40px;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                <path d="M4.98 4a.5.5 0 0 0-.39.188L1.54 8H6a.5.5 0 0 1 .5.5 1.5 1.5 0 1 0 3 0A.5.5 0 0 1 10 8h4.46l-3.05-3.812A.5.5 0 0 0 11.02 4zm-1.17-.437A1.5 1.5 0 0 1 4.98 3h6.04a1.5 1.5 0 0 1 1.17.563l3.7 4.625a.5.5 0 0 1 .106.374l-.39 3.124A1.5 1.5 0 0 1 14.117 13H1.883a1.5 1.5 0 0 1-1.489-1.314l-.39-3.124a.5.5 0 0 1 .106-.374z" />
+                            </svg>
+                        </div>
+                        <div class="min-w-0 flex-grow-1">
+                            <div class="d-flex align-items-center justify-content-between gap-2">
+                                <span class="fw-semibold text-truncate">論文收件夾</span>
+                                @if (pendingPaperCount > 0)
+                                {
+                                    <span class="badge rounded-pill bg-danger">@pendingPaperCount</span>
+                                }
+                            </div>
+                            <div class="small text-body-secondary text-truncate">接收他人分享文獻</div>
+                        </div>
+                    </div>
+                </a>
+
+                <!-- AI對話收件夾 -->
+                <a asp-controller="Chat" asp-action="Inbox"
+                   class="card text-decoration-none text-body bg-body-tertiary border home-grid-card rounded-3">
+                    <div class="card-body d-flex align-items-center gap-3 p-3">
+                        <div class="rounded-3 bg-body border d-flex align-items-center justify-content-center flex-shrink-0"
+                             style="width: 40px; height: 40px; color: #6366f1;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                <path d="M0 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v.217l7 4.2 7-4.2V4a1 1 0 0 0-1-1zm13 2.383-4.708 2.825L15 11.105zm-.034 6.876-5.64-3.471L8 9.583l-1.326-.795-5.64 3.47A1 1 0 0 0 2 13h12a1 1 0 0 0 .966-.741M1 11.105l4.708-2.897L1 5.383z" />
+                            </svg>
+                        </div>
+                        <div class="min-w-0 flex-grow-1">
+                            <div class="d-flex align-items-center justify-content-between gap-2">
+                                <span class="fw-semibold text-truncate">AI對話收件夾</span>
+                                @if (pendingChatCount > 0)
+                                {
+                                    <span class="badge rounded-pill bg-danger">@pendingChatCount</span>
+                                }
+                            </div>
+                            <div class="small text-body-secondary text-truncate">接收他人分享對話</div>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        </div>
+
+        <!-- 右側：帳號 -->
+        <div class="col">
+            <div class="d-flex align-items-center gap-2 mb-3">
+                <span class="small fw-bold text-body-secondary" style="letter-spacing: 0.08em;">帳號</span>
+                <hr class="flex-grow-1 my-0 opacity-25" />
+            </div>
+
+            <div class="d-flex flex-column gap-3">
+                <!-- 帳號設定 -->
+                <a asp-controller="Account" asp-action="Settings"
+                   class="card text-decoration-none text-body bg-body-tertiary border home-grid-card rounded-3">
+                    <div class="card-body d-flex align-items-center gap-3 p-3">
+                        <div class="rounded-3 bg-body border text-secondary d-flex align-items-center justify-content-center flex-shrink-0"
+                             style="width: 40px; height: 40px;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                <path d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872zM8 10.93a2.929 2.929 0 1 1 0-5.86 2.929 2.929 0 0 1 0 5.858z" />
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="fw-semibold text-truncate">帳號設定</div>
+                            <div class="small text-body-secondary text-truncate">預設排序與密碼設定</div>
+                        </div>
+                    </div>
+                </a>
+
+                <!-- 切換帳號 -->
+                <a asp-controller="Account" asp-action="SwitchAccount"
+                   class="card text-decoration-none text-body bg-body-tertiary border home-grid-card rounded-3">
+                    <div class="card-body d-flex align-items-center gap-3 p-3">
+                        <div class="rounded-3 bg-body border text-info d-flex align-items-center justify-content-center flex-shrink-0"
+                             style="width: 40px; height: 40px;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                <path fill-rule="evenodd" d="M1 11.5a.5.5 0 0 0 .5.5h11.793l-3.147 3.146a.5.5 0 0 0 .708.708l4-4a.5.5 0 0 0 0-.708l-4-4a.5.5 0 0 0-.708.708L13.293 11H1.5a.5.5 0 0 0-.5.5m14-7a.5.5 0 0 1-.5.5H2.707l3.147 3.146a.5.5 0 1 1-.708.708l-4-4a.5.5 0 0 1 0-.708l4-4a.5.5 0 1 1 .708.708L2.707 4H14.5a.5.5 0 0 1 .5.5" />
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="fw-semibold text-truncate">切換帳號</div>
+                            <div class="small text-body-secondary text-truncate">切換本機登入帳號</div>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @if (paperCount > 0)
+    {
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+                const textColor = isDark ? '#adb5bd' : '#6c757d';
+                const gridColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)';
+                const borderColor = isDark ? '#212529' : '#ffffff';
+
+                // 1. 研究主題分布（甜甜圈圖）
+                const topicCanvas = document.getElementById('homeTopicChart');
+                if (topicCanvas) {
+                    const topicData = @Html.Raw(topicDataJson);
+                    const total = topicData.reduce((s, v) => s + v, 0);
+
+                    new Chart(topicCanvas, {
+                        type: 'doughnut',
+                        data: {
+                            labels: @Html.Raw(topicLabelsJson),
+                            datasets: [{
+                                data: topicData,
+                                backgroundColor: @Html.Raw(topicColorsJson),
+                                borderColor: borderColor,
+                                borderWidth: 2,
+                                cutout: '68%'
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: {
+                                legend: { display: false },
+                                tooltip: {
+                                    callbacks: {
+                                        label: function (ctx) {
+                                            const val = ctx.parsed || 0;
+                                            const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
+                                            return ` ${ctx.label}：${val} 篇 (${pct}%)`;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+
+                // 2. 文獻發表年份分布（長條圖）
+                const yearCanvas = document.getElementById('homeYearChart');
+                if (yearCanvas) {
+                    new Chart(yearCanvas, {
+                        type: 'bar',
+                        data: {
+                            labels: @Html.Raw(yearLabelsJson),
+                            datasets: [{
+                                label: '篇數',
+                                data: @Html.Raw(yearDataJson),
+                                backgroundColor: 'rgba(13, 110, 253, 0.78)',
+                                hoverBackgroundColor: '#0d6efd',
+                                borderRadius: 6,
+                                maxBarThickness: 36
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: {
+                                legend: { display: false },
+                                tooltip: {
+                                    callbacks: {
+                                        label: function (ctx) {
+                                            return ` ${ctx.parsed.y} 篇`;
+                                        }
+                                    }
+                                }
+                            },
+                            scales: {
+                                x: {
+                                    grid: { display: false },
+                                    ticks: { color: textColor }
+                                },
+                                y: {
+                                    beginAtZero: true,
+                                    grid: { color: gridColor },
+                                    ticks: {
+                                        color: textColor,
+                                        precision: 0
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+            });
+        </script>
+    }
+}

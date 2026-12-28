@@ -1,0 +1,100 @@
+﻿@model AcademicLiteratureAssistant.Models.ChatFolder
+@{
+    var allFolders = ViewData["AllFolders"] as List<AcademicLiteratureAssistant.Models.ChatFolder> ?? new();
+    var allSessions = ViewData["AllSessions"] as List<AcademicLiteratureAssistant.Models.ChatSession> ?? new();
+
+    var subFolders = allFolders
+        .Where(f => f.ParentFolderId == Model.FolderId)
+        .OrderByDescending(f => f.IsPinned)
+        .ThenBy(f => f.IsPinned ? f.FolderName : null)
+        .ThenByDescending(f => f.UpdatedAt)
+        .ToList();
+
+    var sessions = allSessions
+        .Where(s => s.FolderId == Model.FolderId)
+        .OrderByDescending(s => s.IsPinned)
+        .ThenBy(s => s.IsPinned ? s.Title : null)
+        .ThenByDescending(s => s.UpdatedAt)
+        .ToList();
+
+    var totalCount = subFolders.Count + sessions.Count;
+    var collapseId = $"contentFolder_{Model.FolderId}";
+}
+
+<div class="border rounded-3 mb-2 bg-body overflow-hidden">
+    <!-- 資料夾標題列（整排可點擊展開／收合） -->
+    <div class="d-flex align-items-center justify-content-between px-3 py-2 bg-body-tertiary">
+        <button class="btn btn-link text-body text-decoration-none p-0 d-flex align-items-center gap-2 flex-grow-1 min-w-0 text-start collapsed"
+                type="button"
+                data-bs-toggle="collapse"
+                data-bs-target="#@collapseId"
+                aria-expanded="false"
+                aria-controls="@collapseId">
+            <!-- 展開／收合箭頭 -->
+            <svg class="flex-shrink-0 text-body-secondary folder-chevron" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
+                <path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708" />
+            </svg>
+            <!-- 資料夾圖示 -->
+            <svg class="flex-shrink-0 text-warning" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
+                <path d="M9.828 3h3.982a2 2 0 0 1 1.992 2.181l-.637 7A2 2 0 0 1 13.174 14H2.825a2 2 0 0 1-1.991-1.819l-.637-7a1.99 1.99 0 0 1 .342-1.31L.5 3a2 2 0 0 1 2-2h3.672a2 2 0 0 1 1.414.586l.828.828A2 2 0 0 0 9.828 3" />
+            </svg>
+            <span class="fw-semibold fs-6 text-truncate">
+                @(Model.IsPinned ? "📌 " : "")@Model.FolderName
+            </span>
+            <span class="badge bg-secondary-subtle text-body flex-shrink-0">@totalCount</span>
+        </button>
+
+        <!-- 右側快捷連結：直接進入該子資料夾畫面 -->
+        <a asp-controller="Chat" asp-action="Index" asp-route-folderId="@Model.FolderId"
+           class="btn btn-sm btn-link text-decoration-none text-muted text-nowrap flex-shrink-0 ms-2 py-0"
+           title="進入此資料夾">
+            進入
+        </a>
+    </div>
+
+    <!-- 展開內容（預設收合，點一下展開） -->
+    <div class="collapse" id="@collapseId">
+        <div class="p-3 pt-2 border-top">
+            @if (!subFolders.Any() && !sessions.Any())
+            {
+                <div class="text-muted small py-2 text-center">此子資料夾目前沒有內容。</div>
+            }
+            else
+            {
+                @if (subFolders.Any())
+                {
+                    <div class="mb-2">
+                        @foreach (var sub in subFolders)
+                        {
+                            @await Html.PartialAsync("_FolderContentTree", sub, new ViewDataDictionary(ViewData)
+                            {
+                                ["AllFolders"] = allFolders,
+                                ["AllSessions"] = allSessions
+                            })
+                        }
+                    </div>
+                }
+
+                @if (sessions.Any())
+                {
+                    <div class="list-group">
+                        @foreach (var s in sessions)
+                        {
+                            <div class="list-group-item list-group-item-action folder-session-row chat-item d-flex justify-content-between align-items-start gap-3 py-3 border-0 border-bottom">
+                                <a asp-controller="Chat" asp-action="Index" asp-route-sessionId="@s.SessionId"
+                                   class="text-decoration-none text-body flex-grow-1 min-w-0">
+                                    <div class="fs-5 fw-bold text-break mb-1">@(s.IsPinned ? "📌 " : "")@s.Title</div>
+                                    <small class="text-muted d-block text-break" style="line-height: 1.5;">@s.PaperTitlesSnapshot</small>
+                                </a>
+                                <div class="d-flex align-items-center gap-2 flex-shrink-0 pt-1">
+                                    <small class="text-muted text-nowrap">@s.UpdatedAt.ToString("yyyy/MM/dd HH:mm")</small>
+                                    @await Html.PartialAsync("_ChatItemMenu", s, new ViewDataDictionary(ViewData))
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </div>
+    </div>
+</div>

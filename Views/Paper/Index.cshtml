@@ -1,0 +1,2127 @@
+﻿@model IEnumerable<AcademicLiteratureAssistant.Models.Paper>
+@{
+    ViewData["Title"] = "文獻管理與檢索";
+    var availableYears = ViewBag.AvailableYears as List<int> ?? new List<int>();
+    var selectedYears = ViewBag.SelectedYears as List<int> ?? new List<int>();
+    bool hasYearFilter = ViewBag.PublishYear != null || selectedYears.Any();
+    bool hasFilter = ViewBag.TopicId != null
+        || hasYearFilter
+        || !string.IsNullOrWhiteSpace(ViewBag.Author as string)
+        || !string.IsNullOrWhiteSpace(ViewBag.Keyword as string);
+
+    // 1. 依主題統計（由篇數多→少排列）
+    var topicStats = Model
+        .GroupBy(p => !string.IsNullOrWhiteSpace(p.Topic?.TopicName) ? p.Topic!.TopicName : "未分類")
+        .Select(g => new
+        {
+            Name = g.Key,
+            Count = g.Count()
+        })
+        .OrderByDescending(x => x.Count)
+        .ThenBy(x => x.Name)
+        .ToList();
+
+    // 2. 依年份統計（由年份新→舊排列）
+    var yearStats = Model
+        .GroupBy(p => p.PublishYear.HasValue ? p.PublishYear.Value.ToString() : "未填寫")
+        .Select(g => new
+        {
+            Name = g.Key == "未填寫" ? "未填寫年份" : $"{g.Key} 年",
+            SortYear = g.Key == "未填寫" ? -1 : int.Parse(g.Key),
+            Count = g.Count()
+        })
+        .OrderByDescending(x => x.SortYear)
+        .Select(x => new { x.Name, x.Count })
+        .ToList();
+
+    int totalPapers = Model.Count();
+
+    // 3. 判斷預設分類方式：
+    // 若使用者只用年份篩選（未選主題）→ 預設依年份；其餘情況 → 預設依主題
+    bool hasTopicFilter = ViewBag.TopicId != null;
+    string defaultChartMode = (hasYearFilter && !hasTopicFilter) ? "year" : "topic";
+
+    // 圓餅圖配色（數量超過時自動循環）
+    string[] chartColors = new[]
+    {
+        "#0d6efd", "#198754", "#6366f1", "#fd7e14",
+        "#0dcaf0", "#dc3545", "#20c997", "#6f42c1",
+        "#ffc107", "#adb5bd"
+    };
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="fw-bold mb-1 d-inline-flex align-items-center gap-2">
+        <svg xmlns="http://www.w3.org/2000/svg" width="0.9em" height="0.9em" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true" style="flex-shrink: 0;">
+            <path d="M5.5 7a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1zM5 9.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5m0 2a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5" />
+            <path d="M9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.5zm0 1v2A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z" />
+        </svg>
+        <span>文獻資料庫檢索</span>
+    </h2>
+    <a asp-action="Create" class="btn btn-success d-inline-flex align-items-center rounded-pill gap-1">
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4" />
+        </svg>
+        <span>新增文獻</span>
+    </a>
+</div>
+
+<!-- 懸浮於頂部的提示堆疊（成功在上 3 秒、失敗在下 5 秒） -->
+<div id="floatingAlertStack" class="floating-alert-stack">
+    <!-- 1. 成功提示（上方） -->
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show shadow floating-chat-alert auto-dismiss-alert"
+             data-dismiss-ms="3000" role="alert">
+            <div class="alert-text d-flex align-items-start gap-2">
+                <svg class="flex-shrink-0 mt-1" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0m-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z" />
+                </svg>
+                <span>@TempData["Success"]</span>
+            </div>
+            <button type="button" class="btn-close alert-close-btn" data-bs-dismiss="alert" aria-label="關閉"></button>
+        </div>
+    }
+
+    <!-- 2. 後端回傳的錯誤／部分重複提示（下方） -->
+    @if (TempData["Error"] != null)
+    {
+        var errorLines = TempData["Error"]!.ToString()!
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        <div class="alert alert-danger alert-dismissible fade show shadow floating-chat-alert auto-dismiss-alert"
+             data-dismiss-ms="5000" role="alert">
+            <div class="alert-text d-flex align-items-start gap-2">
+                <svg class="flex-shrink-0 mt-1" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M8 4a.905.905 0 0 0-.9.995l.35 3.507a.552.552 0 0 0 1.1 0l.35-3.507A.905.905 0 0 0 8 4m.002 6a1 1 0 1 0 0 2 1 1 0 0 0 0-2" />
+                </svg>
+                <div>
+                    @if (errorLines.Length > 1)
+                    {
+                        <div class="fw-bold mb-2">@errorLines[0]</div>
+                        <ul class="mb-0 ps-3">
+                            @for (int i = 1; i < errorLines.Length; i++)
+                            {
+                                <li class="@(i < errorLines.Length - 1 ? "mb-2" : "mb-0")">@errorLines[i].TrimStart('•', ' ')</li>
+                            }
+                        </ul>
+                    }
+                    else
+                    {
+                        @TempData["Error"]
+                    }
+                </div>
+            </div>
+            <button type="button" class="btn-close alert-close-btn" data-bs-dismiss="alert" aria-label="關閉"></button>
+        </div>
+    }
+
+    <!-- 3. 前端攔截的拒絕發送（全部重複分享）提示（下方） -->
+    <div id="shareResultAlert"
+         class="alert alert-danger alert-dismissible fade show shadow floating-chat-alert d-none"
+         data-dismiss-ms="5000" role="alert">
+        <div id="shareResultAlertContent" class="alert-text d-flex align-items-start gap-2"></div>
+        <button type="button" class="btn-close alert-close-btn" aria-label="關閉" onclick="closeShareResultAlert()"></button>
+    </div>
+</div>
+
+<!-- 1. 多條件搜尋表單 (GET) -->
+<form id="searchForm" asp-action="Index" method="get" class="card card-body bg-body-tertiary shadow-sm mb-4 paper-surface-card">
+    <div class="row g-2 align-items-center">
+        <input type="hidden" name="sortBy" value="@(ViewBag.SortBy ?? "created_desc")" />
+        @{
+            var topicSelectList = ViewBag.Topics as Microsoft.AspNetCore.Mvc.Rendering.SelectList;
+            string currentTopicId = ViewBag.TopicId?.ToString() ?? "";
+            string currentTopicLabel = "-- 所有主題 --";
+
+            if (topicSelectList != null && !string.IsNullOrEmpty(currentTopicId))
+            {
+                var matchedTopic = topicSelectList.FirstOrDefault(t => t.Value == currentTopicId);
+                if (matchedTopic != null)
+                {
+                    currentTopicLabel = matchedTopic.Text;
+                }
+            }
+        }
+
+        <!-- 所有主題（改用隱藏欄位 + sidebar 風格 Dropdown） -->
+        <div class="col-md-3">
+            <input type="hidden" name="topicId" id="topicIdInput" value="@currentTopicId" />
+            <div class="dropdown">
+                <button id="topicFilterBtn"
+                        class="form-select text-start text-truncate"
+                        type="button"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="@currentTopicLabel">
+                    @currentTopicLabel
+                </button>
+                <ul class="dropdown-menu sidebar-dropdown-menu shadow-sm w-100"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <li>
+                        <button type="button"
+                                class="dropdown-item d-flex align-items-center gap-2 topic-filter-option @(string.IsNullOrEmpty(currentTopicId) ? "active" : "")"
+                                data-value=""
+                                data-label="-- 所有主題 --">
+                            @if (string.IsNullOrEmpty(currentTopicId))
+                            {
+                                <svg class="sidebar-icon flex-shrink-0 topic-check-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                    <path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425z" />
+                                </svg>
+                            }
+                            else
+                            {
+                                <span class="topic-check-spacer flex-shrink-0" style="width: 14px; display: inline-block;"></span>
+                            }
+                            <span class="text-truncate">-- 所有主題 --</span>
+                        </button>
+                    </li>
+
+                    @if (topicSelectList != null && topicSelectList.Any())
+                    {
+                        <li><hr class="dropdown-divider my-1" /></li>
+                        @foreach (var topic in topicSelectList)
+                        {
+                            bool isActive = topic.Value == currentTopicId;
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item d-flex align-items-center gap-2 topic-filter-option @(isActive ? "active" : "")"
+                                        data-value="@topic.Value"
+                                        data-label="@topic.Text">
+                                    @if (isActive)
+                                    {
+                                        <svg class="sidebar-icon flex-shrink-0 topic-check-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                            <path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425z" />
+                                        </svg>
+                                    }
+                                    else
+                                    {
+                                        <span class="topic-check-spacer flex-shrink-0" style="width: 14px; display: inline-block;"></span>
+                                    }
+                                    <span class="text-truncate">@topic.Text</span>
+                                </button>
+                            </li>
+                        }
+                    }
+                </ul>
+            </div>
+        </div>
+
+        <!-- 選擇年份（多選，套用 sidebar-dropdown-menu 風格） -->
+        <div class="col-md-2">
+            <div class="dropdown">
+                <button id="yearFilterBtn"
+                        class="form-select text-start text-truncate"
+                        type="button"
+                        data-bs-toggle="dropdown"
+                        data-bs-auto-close="outside"
+                        aria-expanded="false">
+                    @(selectedYears.Any() ? $"年份 (已選 {selectedYears.Count})" : "-- 所有年份 --")
+                </button>
+                <ul class="dropdown-menu sidebar-dropdown-menu shadow-sm w-100"
+                    style="max-height: 260px; overflow-y: auto;">
+                    @if (!availableYears.Any())
+                    {
+                        <li class="text-muted small px-3 py-2">目前尚無年份資料</li>
+                    }
+                    else
+                    {
+                        @foreach (var year in availableYears)
+                        {
+                            var isChecked = selectedYears.Contains(year);
+                            <li>
+                                <label class="dropdown-item d-flex align-items-center gap-2 mb-0"
+                                       style="cursor: pointer;">
+                                    <input class="form-check-input mt-0 flex-shrink-0 year-filter-checkbox"
+                                           type="checkbox"
+                                           name="publishYears"
+                                           value="@year"
+                                           id="year_@year"
+                                           checked="@isChecked"
+                                           style="cursor: pointer;" />
+                                    <span>@year</span>
+                                </label>
+                            </li>
+                        }
+                    }
+                </ul>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <input type="text" name="author" value="@ViewBag.Author" class="form-control" placeholder="作者關鍵字" />
+        </div>
+        <div class="col-md-3">
+            <input type="text" name="keyword" value="@ViewBag.Keyword" class="form-control" placeholder="關鍵字" />
+        </div>
+        <div class="col-md-2 d-flex gap-1">
+            <button type="submit" class="btn btn-primary text-nowrap flex-fill d-inline-flex align-items-center justify-content-center gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0" />
+                </svg>
+                <span>搜尋</span>
+            </button>
+            <a asp-action="Index" class="btn btn-outline-secondary text-nowrap flex-fill d-inline-flex align-items-center justify-content-center gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M8 3a5 5 0 1 1-4.546 2.914.5.5 0 0 0-.908-.417A6 6 0 1 0 8 2z" />
+                    <path d="M8 4.466V.534a.25.25 0 0 0-.41-.192L5.23 2.308a.25.25 0 0 0 0 .384l2.36 1.966A.25.25 0 0 0 8 4.466" />
+                </svg>
+                <span>清除</span>
+            </a>
+        </div>
+    </div>
+</form>
+
+<!-- 文獻分布統計圓餅圖（可依搜尋條件自動預設，並自由切換主題 / 年份） -->
+@if (totalPapers > 0)
+{
+    <div class="card shadow-sm mb-4 paper-surface-card">
+        <div class="card-body py-3 px-4">
+            <div id="paperChartHeader"
+                 class="d-flex justify-content-between align-items-center flex-wrap gap-2"
+                 style="min-height: 42px;">
+                <!-- 左側：標題 + 顯示/隱藏按鈕 -->
+                <div class="d-flex align-items-center gap-3">
+                    <h4 id="paperChartTitle" class="fw-bold mb-0">
+                        @(defaultChartMode == "year" ? "年份文獻分布" : "研究主題文獻分布")
+                    </h4>
+
+                    <button type="button"
+                            id="btnTogglePaperChart"
+                            class="btn btn-sm btn-outline-secondary rounded-pill d-inline-flex align-items-center gap-1 px-3 py-1 text-nowrap"
+                            title="隱藏圓餅圖"
+                            aria-label="隱藏圓餅圖"
+                            aria-expanded="true">
+                        <svg class="chart-icon-hide" xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M13.359 11.238C15.06 9.72 16 8 16 8s-3-5.5-8-5.5a7 7 0 0 0-2.79.588l.77.771A6 6 0 0 1 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13 13 0 0 1 14.828 8q-.086.13-.195.288c-.335.48-.83 1.12-1.465 1.755q-.247.248-.517.486z" />
+                            <path d="M11.297 9.176a3.5 3.5 0 0 0-4.474-4.474l.823.823a2.5 2.5 0 0 1 2.829 2.829zm-2.943 1.299.822.822a3.5 3.5 0 0 1-4.474-4.474l.823.823a2.5 2.5 0 0 0 2.829 2.829" />
+                            <path d="M3.35 5.47q-.27.24-.518.487A13 13 0 0 0 1.172 8l.195.288c.335.48.83 1.12 1.465 1.755C4.121 11.332 5.881 12.5 8 12.5c.716 0 1.39-.133 2.02-.36l.77.772A7 7 0 0 1 8 13.5C3 13.5 0 8 0 8s.939-1.721 2.641-3.238l.708.709zm10.296 8.884-12-12 .708-.708 12 12z" />
+                        </svg>
+                        <svg class="chart-icon-show d-none" xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8M1.173 8a13 13 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5s3.879 1.168 5.168 2.457A13 13 0 0 1 14.828 8q-.086.13-.195.288c-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5s-3.879-1.168-5.168-2.457A13 13 0 0 1 1.172 8z" />
+                            <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0" />
+                        </svg>
+                        <span class="chart-toggle-text">隱藏</span>
+                    </button>
+                </div>
+
+                <!-- 右側：膠囊切換鈕 + 統計徽章 -->
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <div id="paperChartSwitchGroup"
+                         class="d-inline-flex align-items-center p-1 rounded-pill border bg-body-tertiary"
+                         role="group" aria-label="圓餅圖分類切換">
+                        <button type="button"
+                                id="btnChartByTopic"
+                                class="btn btn-sm rounded-pill px-3 py-1 border-0 fw-medium @(defaultChartMode == "topic" ? "btn-dark shadow-sm" : "btn-link text-decoration-none text-body-secondary")">
+                            依主題
+                        </button>
+                        <button type="button"
+                                id="btnChartByYear"
+                                class="btn btn-sm rounded-pill px-3 py-1 border-0 fw-medium @(defaultChartMode == "year" ? "btn-dark shadow-sm" : "btn-link text-decoration-none text-body-secondary")">
+                            依年份
+                        </button>
+                    </div>
+
+                    <span id="paperChartCategoryBadge" class="badge bg-secondary-subtle text-body border px-2 py-1">
+                        共 <strong>@(defaultChartMode == "year" ? yearStats.Count : topicStats.Count)</strong> @(defaultChartMode == "year" ? "個年份" : "個主題")
+                    </span>
+                    <span class="badge bg-primary-subtle text-primary-emphasis border px-2 py-1">
+                        共 <strong>@totalPapers</strong> 篇文獻
+                    </span>
+                </div>
+            </div>
+
+            <!-- 改用 chart-collapse-wrapper 達成滑順展開 / 收合動畫 -->
+            <div id="paperChartBody" class="chart-collapse-wrapper">
+                <div class="chart-collapse-inner">
+                    <div class="row align-items-center g-4 pt-1">
+                        <div class="col-12 col-md-4 d-flex align-items-center justify-content-center">
+                            <div style="position: relative; width: 220px; height: 220px;">
+                                <canvas id="paperPieChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-md-8 d-flex align-items-center justify-content-center">
+                            <div id="paperChartLegendWrap" class="w-100">
+                                <div id="paperChartLegend" class="topic-legend-grid"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- 2. 勾選文獻並送往 CompareController 的表單 (POST) -->
+<form id="compareForm" asp-controller="Compare" asp-action="Index" method="post">
+    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+        <!-- 左側工具區：全選、取消勾選、刪除、分享、橫向比較 + 筆數提示 -->
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="form-check d-flex align-items-center gap-1 me-1 mb-0">
+                <input type="checkbox" id="selectAllPapers" class="form-check-input mt-0" style="cursor: pointer;" title="全選 / 取消全選" />
+                <label for="selectAllPapers" class="form-check-label text-nowrap" style="cursor: pointer;">全選</label>
+            </div>
+
+            <button type="button" id="btnClearSelection" class="btn btn-sm btn-outline-secondary text-nowrap rounded-pill d-inline-flex align-items-center gap-1 px-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16" />
+                    <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708" />
+                </svg>
+                <span>取消勾選</span>
+                <span id="clearSelectedBadge" class="badge bg-secondary text-white rounded-circle d-inline-flex align-items-center justify-content-center p-0 ms-1" style="min-width: 19px; height: 19px;">0</span>
+            </button>
+            <button type="button" id="btnOpenDeleteModal" class="btn btn-sm btn-outline-danger text-nowrap rounded-pill d-inline-flex align-items-center gap-1 px-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" />
+                    <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z" />
+                </svg>
+                <span>刪除</span>
+                <span id="deleteSelectedBadge" class="badge bg-danger text-white rounded-circle d-inline-flex align-items-center justify-content-center p-0 ms-1" style="min-width: 19px; height: 19px;">0</span>
+            </button>
+            <button type="button" id="btnOpenShareModal" class="btn btn-sm btn-outline-primary text-nowrap rounded-pill d-inline-flex align-items-center gap-1 px-3" onclick="openShareModal()">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M13.5 1a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3M11 2.5a2.5 2.5 0 1 1 .603 1.628l-6.718 3.12a2.5 2.5 0 0 1 0 1.504l6.718 3.12a2.5 2.5 0 1 1-.488.876l-6.718-3.12a2.5 2.5 0 1 1 0-3.256l6.718-3.12A2.5 2.5 0 0 1 11 2.5m-8.5 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3m11 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3" />
+                </svg>
+                <span>分享</span>
+                <span id="shareSelectedBadge" class="badge bg-primary text-white rounded-circle d-inline-flex align-items-center justify-content-center p-0 ms-1" style="min-width: 19px; height: 19px;">0</span>
+            </button>
+            <button type="submit" id="btnComparePapers" class="btn btn-sm btn-outline-indigo text-nowrap rounded-pill d-inline-flex align-items-center gap-1 px-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M0 2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2zm15 2h-4v3h4zm0 4h-4v3h4zm0 4h-4v3h3a1 1 0 0 0 1-1zm-5 3v-3H6v3zm-5 0v-3H1v2a1 1 0 0 0 1 1zm-4-4h4V8H1zm0-4h4V4H1zm5-3v3h4V4zm4 4H6v3h4z" />
+                </svg>
+                <span>橫向比較</span>
+                <span id="compareSelectedBadge" class="badge text-white rounded-circle d-inline-flex align-items-center justify-content-center p-0 ms-1" style="background-color: #6366f1; min-width: 19px; height: 19px;">0</span>
+            </button>
+            <span class="text-muted small">共 @Model.Count() 筆文獻</span>
+        </div>
+
+        <!-- 右側工具區：排序選單 + AI 助理分析按鈕 -->
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            @{
+                string defaultPaperSort = string.IsNullOrEmpty(ViewBag.DefaultPaperSort as string)
+                    ? "created_desc"
+                    : (string)ViewBag.DefaultPaperSort;
+
+                string currentSortValue = string.IsNullOrEmpty(ViewBag.SortBy as string)
+                    ? defaultPaperSort
+                    : (string)ViewBag.SortBy;
+
+                var sortOptions = new List<(string Value, string Label)>
+    {
+        ("created_desc", "新增順序 (後→先)"),
+        ("created_asc",  "新增順序 (先→後)"),
+        ("year_desc",    "年份 (新→舊)"),
+        ("year_asc",     "年份 (舊→新)"),
+        ("title_asc",    "標題 (A→Z)"),
+        ("title_desc",   "標題 (Z→A)"),
+        ("topic_asc",    "主題 (A→Z)")
+    };
+
+                string currentSortLabel = sortOptions
+                    .FirstOrDefault(o => o.Value == currentSortValue).Label ?? "新增順序 (後→先)";
+            }
+
+            <div class="dropdown">
+                <button type="button"
+                        id="sortDropdownBtn"
+                        class="btn btn-sm btn-outline-secondary bg-body text-body border rounded-pill px-3 py-1 d-inline-flex align-items-center gap-2 dropdown-toggle text-nowrap"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        title="切換排序方式">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" class="text-secondary flex-shrink-0" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M3.5 2.5a.5.5 0 0 0-1 0v8.793l-1.146-1.147a.5.5 0 0 0-.708.708l2 1.999.007.007a.497.497 0 0 0 .7-.006l2-2a.5.5 0 0 0-.707-.708L3.5 11.293zm3.5 1a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5M7.5 6a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1zm0 3a.5.5 0 0 0 0 1h3a.5.5 0 0 0 0-1zm0 3a.5.5 0 0 0 0 1h1a.5.5 0 0 0 0-1z" />
+                    </svg>
+                    <span>@currentSortLabel</span>
+                </button>
+
+                <ul class="dropdown-menu dropdown-menu-end sidebar-dropdown-menu shadow-sm" style="min-width: 220px;">
+                    @foreach (var opt in sortOptions)
+                    {
+                        bool isActive = opt.Value == currentSortValue;
+                        bool isDefault = opt.Value == defaultPaperSort;
+                        <li>
+                            <button type="button"
+                                    class="dropdown-item d-flex align-items-center justify-content-between gap-2 @(isActive ? "active" : "")"
+                                    onclick="changeSortOrder('@opt.Value')">
+                                <span class="d-inline-flex align-items-center gap-2">
+                                    @if (isActive)
+                                    {
+                                        <svg class="sidebar-icon flex-shrink-0" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                            <path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425z" />
+                                        </svg>
+                                    }
+                                    else
+                                    {
+                                        <span style="width: 14px; display: inline-block;"></span>
+                                    }
+                                    <span>@opt.Label</span>
+                                </span>
+
+                                @if (isDefault)
+                                {
+                                    <span class="badge rounded-pill @(isActive ? "bg-light text-primary" : "bg-primary-subtle text-primary-emphasis") fw-normal" style="font-size: 0.7rem;">
+                                        預設
+                                    </span>
+                                }
+                            </button>
+                        </li>
+                    }
+                </ul>
+            </div>
+
+            <button type="button" id="btnOpenAiDrawer" class="btn btn-primary text-nowrap d-inline-flex align-items-center rounded-pill gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M7.657 6.247c.11-.33.576-.33.686 0l.645 1.937a2.89 2.89 0 0 0 1.829 1.828l1.936.645c.33.11.33.576 0 .686l-1.937.645a2.89 2.89 0 0 0-1.828 1.829l-.645 1.936a.361.361 0 0 1-.686 0l-.645-1.937a2.89 2.89 0 0 0-1.828-1.828l-1.937-.645a.361.361 0 0 1 0-.686l1.937-.645a2.89 2.89 0 0 0 1.828-1.828zM3.794 1.148a.217.217 0 0 1 .412 0l.387 1.162c.173.518.579.924 1.097 1.097l1.162.387a.217.217 0 0 1 0 .412l-1.162.387A1.73 1.73 0 0 0 4.593 5.69l-.387 1.162a.217.217 0 0 1-.412 0L3.407 5.69A1.73 1.73 0 0 0 2.31 4.593l-1.162-.387a.217.217 0 0 1 0-.412l1.162-.387A1.73 1.73 0 0 0 3.407 2.31z" />
+                </svg>
+                <span>AI 助理分析</span>
+                <span id="aiSelectedBadge" class="badge bg-white text-primary rounded-circle d-inline-flex align-items-center justify-content-center p-0 ms-1" style="min-width: 20px; height: 20px;">0</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 文獻卡片列表（桌機 3 欄、平板 2 欄、手機 1 欄） -->
+    @if (!Model.Any())
+    {
+        <div class="card card-body text-center text-muted py-5">
+            @(hasFilter
+                ? "找不到符合目前搜尋條件的文獻資料。"
+                : "目前尚未建立任何文獻資料。")
+        </div>
+    }
+    else
+    {
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+            @foreach (var item in Model)
+            {
+                var coreTopicContent = !string.IsNullOrWhiteSpace(item.ExtractedTopic)
+                    ? item.ExtractedTopic
+                    : "尚未填寫核心主題。";
+
+                <div class="col paper-card-col">
+                    <div class="card h-100 shadow-sm topic-card">
+                        <div class="card-body d-flex flex-column p-4">
+
+                            <!-- 卡片頂部：勾選框 + 歸屬主題 + 三點操作選單 -->
+                            <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                                <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
+                                    <input type="checkbox"
+                                           name="selectedIds"
+                                           id="paper_@item.PaperId"
+                                           value="@item.PaperId"
+                                           data-paper-title="@item.Title"
+                                           class="form-check-input mt-0 flex-shrink-0"
+                                           style="cursor: pointer;" />
+                                    <label for="paper_@item.PaperId"
+                                           class="mb-0 text-truncate"
+                                           title="@(item.Topic?.TopicName ?? "未分類")"
+                                           style="cursor: pointer;">
+                                        <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle px-2 py-1 fw-semibold"
+                                              style="font-size: 0.85rem;">
+                                            @(item.Topic?.TopicName ?? "未分類")
+                                        </span>
+                                    </label>
+                                </div>
+
+                                <!-- Dropdown 操作選單 -->
+                                <div class="dropdown flex-shrink-0">
+                                    <button type="button"
+                                            class="btn btn-sm btn-link text-body-secondary p-1 lh-1 border-0 text-decoration-none"
+                                            data-bs-toggle="dropdown"
+                                            aria-expanded="false"
+                                            title="更多操作">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                            <path d="M9.5 13a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0m0-5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0m0-5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0" />
+                                        </svg>
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end sidebar-dropdown-menu shadow-sm">
+                                        <li>
+                                            <button type="button"
+                                                    class="dropdown-item d-flex align-items-center gap-2 btn-single-view"
+                                                    data-paper-id="@item.PaperId">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" class="flex-shrink-0" viewBox="0 0 16 16" aria-hidden="true">
+                                                    <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8M1.173 8a13 13 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5s3.879 1.168 5.168 2.457A13 13 0 0 1 14.828 8q-.086.13-.195.288c-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5s-3.879-1.168-5.168-2.457A13 13 0 0 1 1.172 8z" />
+                                                    <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0" />
+                                                </svg>
+                                                <span>檢視文獻</span>
+                                            </button>
+                                        </li>
+                                        <li>
+                                            <a class="dropdown-item d-flex align-items-center gap-2"
+                                               asp-action="Edit" asp-route-id="@item.PaperId">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" class="flex-shrink-0 text-success" viewBox="0 0 16 16" aria-hidden="true">
+                                                    <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325" />
+                                                </svg>
+                                                <span>編輯文獻</span>
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <button type="button"
+                                                    class="dropdown-item d-flex align-items-center gap-2 btn-single-share"
+                                                    data-paper-id="@item.PaperId"
+                                                    data-paper-title="@item.Title">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" class="flex-shrink-0 text-primary" viewBox="0 0 16 16" aria-hidden="true">
+                                                    <path d="M13.5 1a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3M11 2.5a2.5 2.5 0 1 1 .603 1.628l-6.718 3.12a2.5 2.5 0 0 1 0 1.504l6.718 3.12a2.5 2.5 0 1 1-.488.876l-6.718-3.12a2.5 2.5 0 1 1 0-3.256l6.718-3.12A2.5 2.5 0 0 1 11 2.5m-8.5 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3m11 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3" />
+                                                </svg>
+                                                <span>分享文獻</span>
+                                            </button>
+                                        </li>
+                                        <li><hr class="dropdown-divider my-1" /></li>
+                                        <li>
+                                            <button type="button"
+                                                    class="dropdown-item text-danger d-flex align-items-center gap-2 btn-single-delete"
+                                                    data-paper-id="@item.PaperId"
+                                                    data-paper-title="@item.Title">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" class="flex-shrink-0" viewBox="0 0 16 16" aria-hidden="true">
+                                                    <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" />
+                                                    <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z" />
+                                                </svg>
+                                                <span>刪除文獻</span>
+                                            </button>
+                                        </li>
+                                    </ul>
+                                </div>
+                            </div>
+
+                            <!-- 卡片中間：論文題目 + 作者群（hover 時顯示萃取核心主題遮罩） -->
+                            <div class="topic-def-trigger flex-grow-1 mb-3 px-1 py-1 rounded" tabindex="0">
+                                <h5 class="card-title fw-bold mb-3" style="line-height: 1.45;">
+                                    @item.Title
+                                </h5>
+                                <div class="text-body-secondary small" style="font-size: 0.9rem; line-height: 1.5;">
+                                    @(string.IsNullOrWhiteSpace(item.Authors) ? "未填寫作者" : item.Authors)
+                                </div>
+                            </div>
+
+                            <!-- 覆蓋整張卡片的深灰遮罩（深淺色模式皆同，顯示萃取核心主題） -->
+                            <div class="topic-card-overlay">
+                                <div class="topic-card-overlay-title pb-2 mb-2 border-bottom border-secondary">
+                                    核心主題
+                                </div>
+                                <div class="topic-card-overlay-text">@coreTopicContent</div>
+                            </div>
+
+                            <!-- 卡片底部：左側年份膠囊樣式 + 右側檢視、編輯與分享按鈕 -->
+                            <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-auto flex-wrap gap-2">
+                                <span class="topic-paper-link d-inline-flex align-items-center gap-1" title="發表年份">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                        <path d="M3.5 0a.5.5 0 0 1 .5.5V1h8V.5a.5.5 0 0 1 1 0V1h1a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h1V.5a.5.5 0 0 1 .5-.5M1 4v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V4z" />
+                                    </svg>
+                                    <span class="fw-bold">@item.PublishYear</span>
+                                    <span class="small">年</span>
+                                </span>
+
+                                <div class="d-flex align-items-center gap-1">
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-indigo text-nowrap d-inline-flex align-items-center gap-1 btn-single-view"
+                                            data-paper-id="@item.PaperId">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                            <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8M1.173 8a13 13 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5s3.879 1.168 5.168 2.457A13 13 0 0 1 14.828 8q-.086.13-.195.288c-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5s-3.879-1.168-5.168-2.457A13 13 0 0 1 1.172 8z" />
+                                            <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0" />
+                                        </svg>
+                                        <span>檢視</span>
+                                    </button>
+                                    <a asp-action="Edit" asp-route-id="@item.PaperId"
+                                       class="btn btn-sm btn-outline-success text-nowrap d-inline-flex align-items-center gap-1">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                            <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325" />
+                                        </svg>
+                                        <span>編輯</span>
+                                    </a>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-primary text-nowrap d-inline-flex align-items-center gap-1 btn-single-share"
+                                            data-paper-id="@item.PaperId"
+                                            data-paper-title="@item.Title">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                            <path d="M13.5 1a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3M11 2.5a2.5 2.5 0 1 1 .603 1.628l-6.718 3.12a2.5 2.5 0 0 1 0 1.504l6.718 3.12a2.5 2.5 0 1 1-.488.876l-6.718-3.12a2.5 2.5 0 1 1 0-3.256l6.718-3.12A2.5 2.5 0 0 1 11 2.5m-8.5 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3m11 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3" />
+                                        </svg>
+                                        <span>分享</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+        <!-- 顯示更多按鈕（預設每次顯示 9 筆） -->
+        <div id="loadMorePapersWrap" class="text-center mt-4 d-none">
+            <button type="button" id="btnLoadMorePapers" class="btn btn-outline-primary rounded-pill px-4 py-2 d-inline-flex align-items-center gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708" />
+                </svg>
+                <span>顯示更多（還有 <span id="remainingPapersCount">0</span> 筆）</span>
+            </button>
+            <div id="visiblePapersHint" class="text-muted small mt-2"></div>
+        </div>
+    }
+</form>
+
+<!-- 單篇檢視用隱藏表單（POST 單一 selectedIds 到 Compare/Index） -->
+<form id="singleCompareForm" asp-controller="Compare" asp-action="Index" method="post" class="d-none">
+    <input type="hidden" name="selectedIds" id="singleComparePaperId" />
+</form>
+
+<!-- 回到頂端浮動按鈕（白底＋黑箭頭） -->
+<button type="button"
+        id="btnBackToTop"
+        class="btn-back-to-top rounded-circle d-none align-items-center justify-content-center"
+        title="回到頂端"
+        aria-label="回到頂端">
+    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"
+         fill="none" stroke="currentColor" stroke-width="2.2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m18 15-6-6-6 6" />
+    </svg>
+</button>
+
+<!-- 未勾選文獻提醒視窗（共用 Modal） -->
+<div class="modal fade" id="selectionWarningModal" tabindex="-1" aria-labelledby="selectionWarningModalLabel" aria-hidden="true" style="z-index: 1065;">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold text-danger d-inline-flex align-items-center gap-2" id="selectionWarningModalLabel">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M8 4a.905.905 0 0 0-.9.995l.35 3.507a.552.552 0 0 0 1.1 0l.35-3.507A.905.905 0 0 0 8 4m.002 6a1 1 0 1 0 0 2 1 1 0 0 0 0-2" />
+                    </svg>
+                    <span>提醒</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+            </div>
+            <div class="modal-body">
+                <p id="selectionWarningMessage" class="mb-0"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-danger d-inline-flex align-items-center gap-1" data-bs-dismiss="modal">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425z" />
+                    </svg>
+                    <span>確認</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 查無文獻提醒視窗 (Modal) -->
+<div class="modal fade" id="noPaperFoundModal" tabindex="-1" aria-labelledby="noPaperFoundModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold d-inline-flex align-items-center gap-2" id="noPaperFoundModalLabel">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="text-primary" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0" />
+                    </svg>
+                    <span>搜尋結果</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">找不到符合目前搜尋條件的文獻資料。</p>
+                <p class="text-muted small mb-0">請嘗試調整主題、年份、作者或關鍵字後再重新搜尋。</p>
+            </div>
+            <div class="modal-footer">
+                <a asp-action="Index" class="btn btn-outline-secondary d-inline-flex align-items-center gap-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M8 3a5 5 0 1 1-4.546 2.914.5.5 0 0 0-.908-.417A6 6 0 1 0 8 2z" />
+                        <path d="M8 4.466V.534a.25.25 0 0 0-.41-.192L5.23 2.308a.25.25 0 0 0 0 .384l2.36 1.966A.25.25 0 0 0 8 4.466" />
+                    </svg>
+                    <span>清除搜尋條件</span>
+                </a>
+                <button type="button" class="btn btn-danger d-inline-flex align-items-center gap-1" data-bs-dismiss="modal">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425z" />
+                    </svg>
+                    <span>確認</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 分享文獻 Modal -->
+<div class="modal fade" id="shareModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="shareForm" asp-controller="Share" asp-action="SendShare" method="post">
+                @Html.AntiForgeryToken()
+                <div id="shareHiddenPaperIds"></div>
+
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold d-inline-flex align-items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="text-primary" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M13.5 1a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3M11 2.5a2.5 2.5 0 1 1 .603 1.628l-6.718 3.12a2.5 2.5 0 0 1 0 1.504l6.718 3.12a2.5 2.5 0 1 1-.488.876l-6.718-3.12a2.5 2.5 0 1 1 0-3.256l6.718-3.12A2.5 2.5 0 0 1 11 2.5m-8.5 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3m11 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3" />
+                        </svg>
+                        <span>分享勾選文獻</span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="p-3 rounded border bg-body-tertiary mb-3">
+                        <div class="fw-bold text-body mb-2">
+                            已勾選 <span id="sharePaperCount" class="text-primary">0</span> 篇文獻：
+                        </div>
+                        <ul id="sharePaperList" class="mb-0 ps-3 text-body" style="max-height: 180px; overflow-y: auto;"></ul>
+                    </div>
+
+                    <hr />
+                    <label class="form-label fw-bold">1. 快速勾選（這台電腦曾登入的帳號）</label>
+                    <div id="localAccountsArea" class="mb-3">
+                        <span class="text-muted small">尚無其他本機登入紀錄</span>
+                    </div>
+
+                    <label class="form-label fw-bold">2. 搜尋資料庫中的其他帳號</label>
+                    <div class="input-group mb-2">
+                        <input type="text" id="userSearchInput" class="form-control" placeholder="輸入帳號名稱或 Email..." />
+                        <button type="button" class="btn btn-secondary d-inline-flex align-items-center gap-1" onclick="searchUsers()">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0" />
+                            </svg>
+                            <span>搜尋</span>
+                        </button>
+                    </div>
+                    <div id="searchUsersResult" class="mb-2"></div>
+                    <div id="shareDuplicateAlert" class="alert alert-danger d-none small py-2 mt-2 mb-0"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary d-inline-flex align-items-center gap-1" data-bs-dismiss="modal">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z" />
+                        </svg>
+                        <span>取消</span>
+                    </button>
+                    <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-1">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M13.5 1a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3M11 2.5a2.5 2.5 0 1 1 .603 1.628l-6.718 3.12a2.5 2.5 0 0 1 0 1.504l6.718 3.12a2.5 2.5 0 1 1-.488.876l-6.718-3.12a2.5 2.5 0 1 1 0-3.256l6.718-3.12A2.5 2.5 0 0 1 11 2.5m-8.5 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3m11 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3" />
+                        </svg>
+                        <span>確認分享</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 大量分享二次確認 Modal（超過單頁顯示上限 PAGE_SIZE 時觸發） -->
+<div class="modal fade" id="shareLargeConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold d-inline-flex align-items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="text-primary" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M13.5 1a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3M11 2.5a2.5 2.5 0 1 1 .603 1.628l-6.718 3.12a2.5 2.5 0 0 1 0 1.504l6.718 3.12a2.5 2.5 0 1 1-.488.876l-6.718-3.12a2.5 2.5 0 1 1 0-3.256l6.718-3.12A2.5 2.5 0 0 1 11 2.5m-8.5 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3m11 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3" />
+                    </svg>
+                    <span>確認大量分享</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+            </div>
+            <div class="modal-body">
+                <p id="shareLargeConfirmMessage" class="mb-0"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary d-inline-flex align-items-center gap-1" data-bs-dismiss="modal">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z" />
+                    </svg>
+                    <span>取消</span>
+                </button>
+                <button type="button" id="btnConfirmLargeShare" class="btn btn-primary d-inline-flex align-items-center gap-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M13.5 1a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3M11 2.5a2.5 2.5 0 1 1 .603 1.628l-6.718 3.12a2.5 2.5 0 0 1 0 1.504l6.718 3.12a2.5 2.5 0 1 1-.488.876l-6.718-3.12a2.5 2.5 0 1 1 0-3.256l6.718-3.12A2.5 2.5 0 0 1 11 2.5m-8.5 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3m11 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3" />
+                    </svg>
+                    <span>確認分享</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 批次刪除文獻確認視窗 -->
+<div class="modal fade" id="deletePaperModal" tabindex="-1" aria-labelledby="deletePaperModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold text-danger d-inline-flex align-items-center gap-2" id="deletePaperModalLabel">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" />
+                        <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z" />
+                    </svg>
+                    <span>刪除文獻確認</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+            </div>
+            <div class="modal-body">
+                <div class="p-3 rounded border bg-body-tertiary mb-3">
+                    <div class="fw-bold text-danger mb-2">
+                        確定要刪除已勾選的 <span id="deletePaperCount">0</span> 篇文獻嗎？
+                    </div>
+                    <ul id="deletePaperList" class="mb-0 ps-3 text-body" style="max-height: 320px; overflow-y: auto; line-height: 1.6;"></ul>
+                </div>
+                <div class="alert alert-danger d-flex align-items-start gap-2 py-2 px-3 small mb-0 rounded-3 border-danger-subtle">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="flex-shrink-0 mt-1" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5m.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2" />
+                    </svg>
+                    <span><strong>注意：</strong>刪除後將<strong>無法復原</strong>。</span>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary d-inline-flex align-items-center gap-1" data-bs-dismiss="modal">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z" />
+                    </svg>
+                    <span>取消</span>
+                </button>
+                <form id="deleteSelectedForm" asp-controller="Paper" asp-action="DeleteMultiple" method="post" class="d-inline">
+                    <div id="deleteSelectedInputs"></div>
+                    <button type="submit" class="btn btn-danger d-inline-flex align-items-center gap-1">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" />
+                            <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z" />
+                        </svg>
+                        <span>確認刪除</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- AI 跨文獻助理右側滑出抽屜 (Offcanvas) -->
+<div class="offcanvas offcanvas-end shadow" tabindex="-1" id="aiAssistantDrawer"
+     aria-labelledby="aiAssistantDrawerLabel" style="width: min(520px, 92vw);">
+    <div class="offcanvas-header border-bottom justify-content-between gap-2">
+        <div class="min-w-0">
+            <h5 class="offcanvas-title fw-bold mb-0 text-truncate" id="aiAssistantDrawerLabel">AI 跨文獻助理</h5>
+            <small class="text-muted">已勾選 <strong id="aiSelectedCount" class="text-primary">0</strong> 篇文獻</small>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 ms-auto flex-shrink-0">
+            <button type="button" id="btnSaveDrawerChat" class="btn btn-sm btn-primary text-nowrap rounded-pill d-inline-flex align-items-center gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M2 1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H9.5a1 1 0 0 0-1 1v7.293l2.646-2.647a.5.5 0 0 1 .708.708l-3.5 3.5a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L7.5 9.293V2a2 2 0 0 1 2-2H14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h2.5a.5.5 0 0 1 0 1z" />
+                </svg>
+                <span>儲存對話</span>
+            </button>
+            <button type="button" id="btnCloseAiDrawer" class="btn-close small m-0" aria-label="關閉"></button>
+        </div>
+    </div>
+
+    <div class="offcanvas-body d-flex flex-column gap-3">
+        <!-- 已勾選文獻標籤區 -->
+        <div>
+            <div class="small text-muted mb-1">分析對象</div>
+            <div id="aiSelectedPapers" class="d-flex flex-wrap gap-1" style="max-height: 110px; overflow-y: auto;">
+                <span class="text-muted small fst-italic">尚未勾選任何文獻</span>
+            </div>
+        </div>
+
+        <!-- 快速分析指令 -->
+        <div>
+            <div class="small text-muted mb-2">快速分析</div>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill d-inline-flex align-items-center gap-1 ai-quick-prompt"
+                        data-prompt="比較這幾篇論文的研究方法與統計方法差異">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M4 11H2v3h2zm5-4H7v7h2zm5-5h-2v12h2zm-2-1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM6 7a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zm-5 4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z" />
+                    </svg>
+                    <span>比較研究與統計方法</span>
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill d-inline-flex align-items-center gap-1 ai-quick-prompt"
+                        data-prompt="比較這幾篇論文彼此之間的關聯性、共通點與差異">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M6.354 5.5H4a3 3 0 0 0 0 6h3a3 3 0 0 0 2.83-4H9q-.13 0-.25.031A2 2 0 0 1 7 10.5H4a2 2 0 1 1 0-4h1.535c.218-.376.495-.714.82-1z" />
+                        <path d="M9 5.5a3 3 0 0 0-2.83 4h1.098A2 2 0 0 1 9 6.5h3a2 2 0 1 1 0 4h-1.535a4 4 0 0 1-.82 1H12a3 3 0 1 0 0-6z" />
+                    </svg>
+                    <span>比較文獻彼此的關聯性</span>
+                </button>
+                <button type="button" id="btnSynthesize" class="btn btn-sm btn-outline-primary rounded-pill d-inline-flex align-items-center gap-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M2 6a6 6 0 1 1 10.174 4.31c-.203.196-.359.4-.453.619l-.762 1.769A.5.5 0 0 1 10.5 13a.5.5 0 0 1 0 1 .5.5 0 0 1 0 1l-.224.447a1 1 0 0 1-.894.553H6.618a1 1 0 0 1-.894-.553L5.5 15a.5.5 0 0 1 0-1 .5.5 0 0 1 0-1 .5.5 0 0 1-.46-.302l-.761-1.77a2 2 0 0 0-.453-.618A5.98 5.98 0 0 1 2 6m6-5a5 5 0 0 0-3.479 8.592c.263.254.514.564.676.941L5.83 12h4.342l.632-1.467c.162-.377.413-.687.676-.941A5 5 0 0 0 8 1" />
+                    </svg>
+                    <span>彙整未來研究方向</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 回答顯示區 -->
+        <div class="flex-grow-1 border rounded p-3 overflow-auto bg-body-tertiary" style="min-height: 220px;">
+            <div id="aiLoading" class="d-none text-muted small">
+                <span class="spinner-border spinner-border-sm me-2"></span>
+                AI 正在分析所選文獻並生成回答，請稍候...
+            </div>
+            <div id="aiEmptyHint" class="text-muted small">
+                勾選左側文獻卡片後，可點擊上方快速分析，或在下方輸入你的問題。
+            </div>
+            <div id="aiResponseBox" class="d-none text-body" style="white-space: pre-wrap; line-height: 1.65;"></div>
+        </div>
+
+        <!-- 底部固定提問輸入框 -->
+        <div class="input-group">
+            <input type="text" id="aiQuestion" class="form-control"
+                   placeholder="輸入問題，例如：有哪些尚未解決的研究限制？" />
+            <button type="button" id="btnAskAi" class="btn btn-primary px-3 d-inline-flex align-items-center gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M15.854.146a.5.5 0 0 1 .11.54l-5.819 14.547a.75.75 0 0 1-1.329.124l-3.178-4.995L.643 7.184a.75.75 0 0 1 .124-1.33L15.314.037a.5.5 0 0 1 .54.11ZM6.636 10.07l2.761 4.338L14.13 2.576zm6.787-8.201L1.591 6.602l4.339 2.76z" />
+                </svg>
+                <span>送出</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- AI 對話紀錄儲存確認視窗 -->
+<div class="modal fade" id="saveChatPromptModal" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 580px;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold d-inline-flex align-items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="text-primary" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M2 1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H9.5a1 1 0 0 0-1 1v7.293l2.646-2.647a.5.5 0 0 1 .708.708l-3.5 3.5a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L7.5 9.293V2a2 2 0 0 1 2-2H14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h2.5a.5.5 0 0 1 0 1z" />
+                    </svg>
+                    <span>是否記錄本次 AI 對話？</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+            </div>
+            <div class="modal-body">
+                本次分析有尚未儲存的對話紀錄，儲存後可於「AI 聊天室」中查看、分類與繼續追問。
+            </div>
+            <div class="modal-footer border-top-0 pt-0 d-flex align-items-center flex-nowrap gap-2">
+                <button type="button" id="btnDiscardDrawerChat" class="btn btn-outline-secondary text-nowrap px-3 me-auto d-inline-flex align-items-center gap-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" />
+                        <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z" />
+                    </svg>
+                    <span>不記錄直接離開</span>
+                </button>
+                <button type="button" id="btnSaveAndClose" class="btn btn-outline-primary text-nowrap px-3 d-inline-flex align-items-center gap-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M2 1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H9.5a1 1 0 0 0-1 1v7.293l2.646-2.647a.5.5 0 0 1 .708.708l-3.5 3.5a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L7.5 9.293V2a2 2 0 0 1 2-2H14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h2.5a.5.5 0 0 1 0 1z" />
+                    </svg>
+                    <span>儲存並關閉</span>
+                </button>
+                <button type="button" id="btnSaveAndGoChat" class="btn btn-primary text-nowrap px-3 d-inline-flex align-items-center gap-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M2.678 11.894a1 1 0 0 1 .287.801 11 11 0 0 1-.398 2c1.395-.323 2.247-.697 2.634-.893a1 1 0 0 1 .71-.074A8 8 0 0 0 8 14c3.996 0 7-2.807 7-6s-3.004-6-7-6-7 2.808-7 6c0 1.468.617 2.83 1.678 3.894m-.493 3.905a22 22 0 0 1-.713.129c-.2.032-.352-.176-.273-.362a10 10 0 0 0 .244-.637l.003-.01c.248-.72.45-1.548.524-2.319C.743 11.37 0 9.76 0 8c0-3.866 3.582-7 8-7s8 3.134 8 7-3.582 7-8 7a9 9 0 0 1-2.347-.306c-.52.263-1.639.742-3.468 1.105" />
+                    </svg>
+                    <span>儲存並前往聊天室</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        // ===== 文獻分布圓餅圖（記憶主題/年份模式 + 顯示/隱藏動畫 + 單雙欄進度條清單） =====
+        (function () {
+            const canvas = document.getElementById('paperPieChart');
+            if (!canvas) return;
+
+            const topicStatsData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(topicStats));
+            const yearStatsData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(yearStats));
+            const chartColors = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(chartColors));
+
+            const CHART_MODE_KEY = 'paperPieChartMode';
+                    const serverDefaultMode = '@defaultChartMode';
+            const savedChartMode = localStorage.getItem(CHART_MODE_KEY);
+               let currentMode = (savedChartMode === 'topic' || savedChartMode === 'year')
+                    ? savedChartMode
+                    : serverDefaultMode;
+                   let pieChartInstance = null;
+
+            function escapeHtml(str) {
+                        return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+                    }
+
+                function renderPieChart(mode) {
+                currentMode = mode;
+                        const stats = mode === 'year' ? yearStatsData : topicStatsData;
+                const labels = stats.map(x => x.Name);
+                const data = stats.map(x => x.Count);
+                    const colors = stats.map((_, i) => chartColors[i % chartColors.length]);
+                const total = data.reduce((sum, val) => sum + val, 0);
+                        const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+
+                const titleEl = document.getElementById('paperChartTitle');
+                    if (titleEl) {
+                    titleEl.textContent = mode === 'year' ? '年份文獻分布' : '研究主題文獻分布';
+                }
+
+                const catBadge = document.getElementById('paperChartCategoryBadge');
+                if (catBadge) {
+                    const unit = mode === 'year' ? '個年份' : '個主題';
+                    catBadge.innerHTML = '共 <strong>' + stats.length + '</strong> ' + unit;
+                        }
+
+                    const btnTopic = document.getElementById('btnChartByTopic');
+                const btnYear = document.getElementById('btnChartByYear');
+                        if (btnTopic && btnYear) {
+                    const activeCls = 'btn btn-sm rounded-pill px-3 py-1 border-0 fw-medium btn-dark shadow-sm';
+                    const inactiveCls = 'btn btn-sm rounded-pill px-3 py-1 border-0 fw-medium btn-link text-decoration-none text-body-secondary';
+                    btnTopic.className = mode === 'topic' ? activeCls : inactiveCls;
+                        btnYear.className = mode === 'year' ? activeCls : inactiveCls;
+                        }
+
+                       const legendEl = document.getElementById('paperChartLegend');
+                      if (legendEl) {
+                          const SINGLE_COL_THRESHOLD = 5;
+                         const isDoubleCol = stats.length > SINGLE_COL_THRESHOLD;
+                         const maxCount = Math.max(...stats.map(s => s.Count), 1);
+
+                         legendEl.classList.toggle('is-single', !isDoubleCol);
+                          legendEl.classList.toggle('is-double', isDoubleCol);
+
+                         if (isDoubleCol) {
+                            const rowCount = Math.ceil(stats.length / 2);
+                            legendEl.style.gridTemplateRows = 'repeat(' + rowCount + ', auto)';
+                    } else {
+                        legendEl.style.gridTemplateRows = '';
+                            }
+
+                    legendEl.innerHTML = stats.map((stat, i) => {
+                        const color = chartColors[i % chartColors.length];
+                                const pct = total > 0 ? ((stat.Count / total) * 100).toFixed(1) : '0.0';
+                        const barWidth = ((stat.Count / maxCount) * 100).toFixed(1);
+                        const safeName = escapeHtml(stat.Name);
+                        const delayMs = Math.min(i * 45, 360);
+
+                        return '<div class="topic-legend-item d-flex align-items-center justify-content-between gap-2 px-2 py-2 rounded border-bottom" style="animation-delay: ' + delayMs + 'ms;">' +
+                            '<div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">' +
+                                '<span class="rounded-circle flex-shrink-0" style="width: 9px; height: 9px; background-color: ' + color + ';"></span>' +
+                                '<span class="text-truncate small fw-medium" title="' + safeName + '">' + safeName + '</span>' +
+                            '</div>' +
+                            '<div class="d-flex align-items-center gap-2 flex-shrink-0 text-nowrap" style="font-variant-numeric: tabular-nums;">' +
+                                '<div class="progress rounded-pill d-none d-sm-flex" style="width: 68px; height: 5px;">' +
+                                    '<div class="progress-bar rounded-pill topic-legend-bar" data-target-width="' + barWidth + '%" style="background-color: ' + color + ';"></div>' +
+                                '</div>' +
+                                '<span class="small text-end" style="min-width: 38px;"><strong style="color: ' + color + ';">' + stat.Count + '</strong> <span class="text-muted">篇</span></span>' +
+                                '<span class="small text-muted text-end" style="min-width: 44px;">' + pct + '%</span>' +
+                            '</div>' +
+                            '</div>';
+
+
+                        }).join('');
+
+                        requestAnimationFrame(() => {
+                                  requestAnimationFrame(() => {
+                                    legendEl.querySelectorAll('.topic-legend-bar').forEach(bar => {
+                                    bar.style.width = bar.dataset.targetWidth || '0%';
+                                    });
+                                });
+                            });
+                        }
+
+                if (pieChartInstance) {
+                            pieChartInstance.destroy();
+                }
+
+                pieChartInstance = new Chart(canvas, {
+                    type: 'pie',
+                    data: {
+                        labels: labels,
+                                datasets: [{
+                            data: data,
+                                    backgroundColor: colors,
+                            borderColor: isDark ? '#1e1e1e' : '#ffffff',
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                                maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                                    tooltip: {
+                                callbacks: {
+                                    label: function (ctx) {
+                                        const val = ctx.parsed || 0;
+                                        const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
+                                                return ' ' + ctx.label + '：' + val + ' 篇 (' + pct + '%)';
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+                    }
+
+                document.getElementById('btnChartByTopic')?.addEventListener('click', () => {
+                localStorage.setItem(CHART_MODE_KEY, 'topic');
+                if (currentMode !== 'topic') renderPieChart('topic');
+            });
+                    document.getElementById('btnChartByYear')?.addEventListener('click', () => {
+                localStorage.setItem(CHART_MODE_KEY, 'year');
+                if (currentMode !== 'year') renderPieChart('year');
+                    });
+
+                renderPieChart(currentMode);
+
+                // ===== 顯示 / 隱藏圓餅圖控制（含動畫 + 記憶偏好） =====
+                    const CHART_HIDDEN_KEY = 'paperPieChartHidden';
+                const toggleChartBtn = document.getElementById('btnTogglePaperChart');
+                const chartBodyEl = document.getElementById('paperChartBody');
+                  const chartSwitchEl = document.getElementById('paperChartSwitchGroup');
+
+            function applyChartVisibility(isHidden, skipTransition = false) {
+                if (!chartBodyEl || !toggleChartBtn) return;
+
+                if (skipTransition) {
+                    chartBodyEl.style.transition = 'none';
+                    chartBodyEl.classList.toggle('is-collapsed', isHidden);
+                    void chartBodyEl.offsetHeight;
+                            chartBodyEl.style.transition = '';
+                } else {
+                    chartBodyEl.classList.toggle('is-collapsed', isHidden);
+                }
+
+                        chartSwitchEl?.classList.toggle('is-hidden', isHidden);
+
+                const iconHide = toggleChartBtn.querySelector('.chart-icon-hide');
+                const iconShow = toggleChartBtn.querySelector('.chart-icon-show');
+                const textEl = toggleChartBtn.querySelector('.chart-toggle-text');
+                        iconHide?.classList.toggle('d-none', isHidden);
+                iconShow?.classList.toggle('d-none', !isHidden);
+                        if (textEl) textEl.textContent = isHidden ? '顯示' : '隱藏';
+
+                const label = isHidden ? '顯示圓餅圖' : '隱藏圓餅圖';
+                toggleChartBtn.setAttribute('title', label);
+                toggleChartBtn.setAttribute('aria-label', label);
+                toggleChartBtn.setAttribute('aria-expanded', String(!isHidden));
+
+                if (!isHidden && pieChartInstance) {
+                    setTimeout(() => pieChartInstance.resize(), 360);
+                }
+            }
+
+            const savedHidden = localStorage.getItem(CHART_HIDDEN_KEY) === 'true';
+                applyChartVisibility(savedHidden, true);
+
+                    toggleChartBtn?.addEventListener('click', () => {
+                const nextHidden = !chartBodyEl.classList.contains('is-collapsed');
+                localStorage.setItem(CHART_HIDDEN_KEY, String(nextHidden));
+                applyChartVisibility(nextHidden, false);
+            });
+        })();
+
+        const PAGE_SIZE = 9;
+        const SELECTED_STORAGE_KEY = 'selectedPaperIds';
+            const VISIBLE_LIMIT_KEY = 'paperVisibleLimit';
+            const SCROLL_STORAGE_KEY = 'paperSortScrollY';
+            let visibleLimit = parseInt(sessionStorage.getItem(VISIBLE_LIMIT_KEY) || PAGE_SIZE, 10) || PAGE_SIZE;
+
+        const paperCards = () => Array.from(document.querySelectorAll('.paper-card-col'));
+                const paperCheckboxes = () => Array.from(document.querySelectorAll('input[name="selectedIds"]'));
+        const visiblePaperCheckboxes = () =>
+            Array.from(document.querySelectorAll('.paper-card-col:not(.d-none) input[name="selectedIds"]'));
+
+               const getSelectedPaperIds = () =>
+                paperCheckboxes()
+                .filter(cb => cb.checked)
+                        .map(cb => parseInt(cb.value, 10));
+
+            const selectAllCheckbox = document.getElementById('selectAllPapers');
+
+        const saveSelectedPaperIds = () => {
+                    const ids = getSelectedPaperIds().map(String);
+            sessionStorage.setItem(SELECTED_STORAGE_KEY, JSON.stringify(ids));
+                };
+
+            const restoreSelectedPaperIds = () => {
+                    let savedIds = [];
+            try {
+                savedIds = JSON.parse(sessionStorage.getItem(SELECTED_STORAGE_KEY) || '[]');
+            } catch {
+                        savedIds = [];
+            }
+
+                    const savedSet = new Set(savedIds.map(String));
+            paperCheckboxes().forEach(cb => {
+                cb.checked = savedSet.has(String(cb.value));
+                    });
+                };
+
+                function showSelectionWarning(message) {
+            const msgEl = document.getElementById('selectionWarningMessage');
+            if (msgEl) msgEl.textContent = message;
+                    const modalEl = document.getElementById('selectionWarningModal');
+            if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
+
+                document.getElementById('btnClearSelection')?.addEventListener('click', () => {
+            if (getSelectedPaperIds().length === 0) {
+                showSelectionWarning('未勾選任何文獻');
+                return;
+                    }
+
+                paperCheckboxes().forEach(cb => cb.checked = false);
+                    sessionStorage.removeItem(SELECTED_STORAGE_KEY);
+                  updateSelectedCount();
+                });
+
+                    const updateSelectedCount = () => {
+                  const all = paperCheckboxes();
+                 const selected = all.filter(cb => cb.checked);
+                   const checkedCount = selected.length;
+
+            const clearBadge = document.getElementById('clearSelectedBadge');
+                    if (clearBadge) clearBadge.textContent = checkedCount;
+
+                const deleteBadge = document.getElementById('deleteSelectedBadge');
+                if (deleteBadge) deleteBadge.textContent = checkedCount;
+
+                    const compareBadge = document.getElementById('compareSelectedBadge');
+            if (compareBadge) compareBadge.textContent = checkedCount;
+
+                    const aiBadge = document.getElementById('aiSelectedBadge');
+            if (aiBadge) aiBadge.textContent = checkedCount;
+
+                const shareBadge = document.getElementById('shareSelectedBadge');
+            if (shareBadge) shareBadge.textContent = checkedCount;
+
+                    const countEl = document.getElementById('aiSelectedCount');
+            if (countEl) countEl.textContent = checkedCount;
+
+                const papersEl = document.getElementById('aiSelectedPapers');
+                if (papersEl) {
+                if (checkedCount === 0) {
+                    papersEl.innerHTML = '<span class="text-muted small fst-italic">尚未勾選任何文獻</span>';
+                } else {
+                            papersEl.innerHTML = '';
+                    selected.forEach(cb => {
+                        const tag = document.createElement('span');
+                        tag.className = 'badge bg-secondary bg-opacity-10 text-body border text-truncate';
+                        tag.style.maxWidth = '100%';
+                        tag.textContent = cb.getAttribute('data-paper-title') || `文獻 #${cb.value}`;
+                        papersEl.appendChild(tag);
+                            });
+                }
+            }
+
+            all.forEach(cb => {
+                const card = cb.closest('.topic-card');
+                if (card) card.classList.toggle('is-selected', cb.checked);
+            });
+
+            const visible = visiblePaperCheckboxes();
+            const visibleCheckedCount = visible.filter(cb => cb.checked).length;
+
+                    if (selectAllCheckbox) {
+                selectAllCheckbox.checked = visible.length > 0 && visibleCheckedCount === visible.length;
+                selectAllCheckbox.indeterminate = visibleCheckedCount > 0 && visibleCheckedCount < visible.length;
+                }
+            };
+
+                if (selectAllCheckbox) {
+                selectAllCheckbox.addEventListener('change', function () {
+                    visiblePaperCheckboxes().forEach(cb => cb.checked = this.checked);
+                        saveSelectedPaperIds();
+                        updateSelectedCount();
+                    });
+        }
+
+                paperCheckboxes().forEach(cb => {
+                    cb.addEventListener('change', () => {
+                saveSelectedPaperIds();
+                        updateSelectedCount();
+            });
+        });
+
+            // ===== 主題下拉選單（sidebar 風格）點擊更新隱藏欄位與按鈕文字 =====
+                const topicIdInput = document.getElementById('topicIdInput');
+            const topicFilterBtn = document.getElementById('topicFilterBtn');
+            const topicCheckSvg = '<svg class="sidebar-icon flex-shrink-0 topic-check-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425z" /></svg>';
+            const topicSpacerHtml = '<span class="topic-check-spacer flex-shrink-0" style="width: 14px; display: inline-block;"></span>';
+
+        document.querySelectorAll('.topic-filter-option').forEach(optionBtn => {
+            optionBtn.addEventListener('click', function () {
+                const value = this.getAttribute('data-value') ?? '';
+                const label = this.getAttribute('data-label') ?? '-- 所有主題 --';
+
+                    if (topicIdInput) topicIdInput.value = value;
+                   if (topicFilterBtn) {
+                    topicFilterBtn.textContent = label;
+                    topicFilterBtn.setAttribute('title', label);
+                }
+
+                document.querySelectorAll('.topic-filter-option').forEach(btn => {
+                    btn.classList.remove('active');
+                    btn.querySelector('.topic-check-icon')?.remove();
+                    if (!btn.querySelector('.topic-check-spacer')) {
+                        btn.insertAdjacentHTML('afterbegin', topicSpacerHtml);
+                    }
+                });
+
+                        this.classList.add('active');
+                this.querySelector('.topic-check-spacer')?.remove();
+                if (!this.querySelector('.topic-check-icon')) {
+                    this.insertAdjacentHTML('afterbegin', topicCheckSvg);
+                    }
+                });
+                });
+
+              // ===== 年份多選即時更新按鈕文字（補回定義 + 事件委派） =====
+              const yearFilterBtn = document.getElementById('yearFilterBtn');
+             const updateYearFilterLabel = () => {
+                if (!yearFilterBtn) return;
+            const count = document.querySelectorAll('.year-filter-checkbox:checked').length;
+                    yearFilterBtn.textContent = count > 0 ? `年份 (已選 ${count})` : '-- 所有年份 --';
+                };
+
+            document.addEventListener('change', function (e) {
+            if (e.target && e.target.classList.contains('year-filter-checkbox')) {
+                updateYearFilterLabel();
+                }
+            });
+            updateYearFilterLabel();
+
+               @if (!Model.Any() && hasFilter)
+                {
+                        <text>
+                        document.addEventListener('DOMContentLoaded', function () {
+                            const noPaperModalEl = document.getElementById('noPaperFoundModal');
+                            if (noPaperModalEl) {
+                                bootstrap.Modal.getOrCreateInstance(noPaperModalEl).show();
+                                }
+                            });
+                        </text>
+                }
+
+              // ===== 切換排序（交由後端 Cookie 記住，不再用舊 sessionStorage 蓋回） =====
+            sessionStorage.removeItem('paperSortBy');
+
+            window.changeSortOrder = function (sortBy) {
+            if (!sortBy) return;
+            sessionStorage.setItem(SCROLL_STORAGE_KEY, String(window.scrollY));
+            const params = new URLSearchParams(window.location.search);
+                    params.set('sortBy', sortBy);
+            window.location.assign(`${window.location.pathname}?${params.toString()}`);
+                };
+
+               // 橫向比較勾選文獻
+               const compareForm = document.getElementById('compareForm');
+           if (compareForm) {
+            compareForm.addEventListener('submit', function (e) {
+                if (getSelectedPaperIds().length === 0) {
+                    e.preventDefault();
+                    showSelectionWarning('請先在下方表格勾選至少一篇要橫向比較的文獻');
+                    }
+                });
+        }
+
+            // ===== 分享 Modal 控制（支援批次勾選與單篇分享共用） =====
+              function openShareModalWithPapers(papers) {
+                const hiddenArea = document.getElementById('shareHiddenPaperIds');
+                const paperList = document.getElementById('sharePaperList');
+                hiddenArea.innerHTML = '';
+            paperList.innerHTML = '';
+            document.getElementById('sharePaperCount').textContent = papers.length;
+
+            papers.forEach((p, idx) => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'selectedPaperIds';
+                input.value = p.id;
+                hiddenArea.appendChild(input);
+
+                const li = document.createElement('li');
+                        li.className = idx < papers.length - 1 ? 'mb-2' : 'mb-0';
+                li.textContent = p.title || `文獻 #${p.id}`;
+                paperList.appendChild(li);
+            });
+
+                    const currentUsername = '@Context.Session.GetString("Username")';
+            const localArea = document.getElementById('localAccountsArea');
+            const raw = localStorage.getItem('recent_accounts');
+            let accounts = [];
+                    try { accounts = raw ? JSON.parse(raw) : []; } catch { accounts = []; }
+
+                const otherAccounts = accounts.filter(acc => {
+                const name = typeof acc === 'string' ? acc : acc.username;
+                return name && name !== currentUsername;
+                    });
+
+                    if (otherAccounts.length === 0) {
+                        localArea.innerHTML = '<span class="text-muted small">這台瀏覽器目前沒有其他帳號紀錄，請用下方搜尋框查找。</span>';
+                    } else {
+                        localArea.innerHTML = otherAccounts.map(acc => {
+                            const name = typeof acc === 'string' ? acc : acc.username;
+                    return `<div class="form-check ">
+                                        <input class="form-check-input" type="checkbox" name="targetUsernames" value="${name}" id="local_${name}" />
+                                <label class="form-check-label" for="local_${name}">${name}</label>
+                            </div>`;
+                }).join('');
+            }
+
+            document.getElementById('searchUsersResult').innerHTML = '';
+            document.getElementById('shareDuplicateAlert')?.classList.add('d-none');
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('shareModal')).show();
+                }
+
+              function openShareModal() {
+                const checked = Array.from(document.querySelectorAll('input[name="selectedIds"]:checked'));
+                if (checked.length === 0) {
+                showSelectionWarning('請先在下方表格勾選至少一篇要分享的文獻');
+                        return;
+            }
+            openShareModalWithPapers(checked.map(cb => ({
+                id: cb.value,
+                title: cb.getAttribute('data-paper-title') || `文獻 #${cb.value}`
+                    })));
+                }
+
+              document.querySelectorAll('.btn-single-view').forEach(btn => {
+                btn.addEventListener('click', function () {
+                const paperId = this.getAttribute('data-paper-id');
+                if (!paperId) return;
+                document.getElementById('singleComparePaperId').value = paperId;
+                        document.getElementById('singleCompareForm').submit();
+            });
+                });
+
+              document.querySelectorAll('.btn-single-share').forEach(btn => {
+                btn.addEventListener('click', function () {
+                    const paperId = this.getAttribute('data-paper-id');
+                const paperTitle = this.getAttribute('data-paper-title') || `文獻 #${paperId}`;
+                openShareModalWithPapers([{ id: paperId, title: paperTitle }]);
+                    });
+                });
+
+            async function searchUsers() {
+            const keyword = document.getElementById('userSearchInput').value.trim();
+            const resultArea = document.getElementById('searchUsersResult');
+                if (!keyword) return;
+
+            const res = await fetch(`/Share/SearchUsers?keyword=${encodeURIComponent(keyword)}`);
+                    if (!res.ok) return;
+            const users = await res.json();
+
+               if (users.length === 0) {
+                resultArea.innerHTML = '<span class="text-muted small">找不到符合的帳號。</span>';
+                return;
+                    }
+
+                resultArea.innerHTML = users.map(u => `
+                    <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="targetUsernames" value="${u.username}" id="search_${u.userId}" />
+                    <label class="form-check-label" for="search_${u.userId}">${u.username} <span class="text-muted small">(${u.email ?? '無 Email'})</span></label>
+                    </div>
+                   `).join('');
+                }
+
+            document.getElementById('shareForm')?.addEventListener('submit', async function (e) {
+                const alertBox = document.getElementById('shareDuplicateAlert');
+                alertBox.classList.add('d-none');
+
+                const paperIds = Array.from(this.querySelectorAll('input[name="selectedPaperIds"]')).map(i => i.value);
+                const usernames = Array.from(this.querySelectorAll('input[name="targetUsernames"]:checked')).map(i => i.value);
+
+                     if (paperIds.length === 0 || usernames.length === 0) {
+                    e.preventDefault();
+                    alertBox.textContent = '請至少勾選一位分享對象。';
+                alertBox.classList.remove('d-none');
+                        return;
+                    }
+
+                  e.preventDefault();
+                const fd = new FormData();
+                paperIds.forEach(id => fd.append('selectedPaperIds', id));
+                usernames.forEach(name => fd.append('targetUsernames', name));
+
+                    const res = await fetch('/Share/CheckAlreadyShared', { method: 'POST', body: fd });
+            if (!res.ok) {
+                sessionStorage.setItem(SCROLL_STORAGE_KEY, String(window.scrollY));
+                        this.submit();
+                return;
+            }
+            const existing = await res.json();
+
+               if (existing.length > 0 && existing.length === paperIds.length * usernames.length) {
+                const modalEl = document.getElementById('shareModal');
+                    const modalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+                     modalEl.addEventListener('hidden.bs.modal', function onHidden() {
+                    modalEl.removeEventListener('hidden.bs.modal', onHidden);
+                    showShareDuplicateAlertOnPage(existing);
+                }, { once: true });
+                modalInstance.hide();
+                return;
+                    }
+
+            sessionStorage.setItem(SCROLL_STORAGE_KEY, String(window.scrollY));
+            const shareFormEl = this;
+                const doSubmitShare = () => {
+                sessionStorage.setItem(SCROLL_STORAGE_KEY, String(window.scrollY));
+                        shareFormEl.submit();
+                    };
+
+                if (paperIds.length > PAGE_SIZE) {
+                const modalEl = document.getElementById('shareModal');
+                const modalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+                const msgEl = document.getElementById('shareLargeConfirmMessage');
+                const targetNames = usernames.join('、');
+
+                if (msgEl) {
+                    msgEl.innerHTML = '';
+                    msgEl.append('是否確認要分享 ');
+                    const countEl = document.createElement('strong');
+                    countEl.className = 'text-primary';
+                    countEl.textContent = paperIds.length;
+                    msgEl.append(countEl, ' 筆文獻給 ');
+                            const nameEl = document.createElement('strong');
+                    nameEl.textContent = targetNames;
+                    msgEl.append(nameEl, '？');
+                }
+
+                const confirmBtn = document.getElementById('btnConfirmLargeShare');
+                if (confirmBtn) {
+                    confirmBtn.onclick = () => {
+                        bootstrap.Modal.getInstance(document.getElementById('shareLargeConfirmModal'))?.hide();
+                        doSubmitShare();
+                            };
+                }
+
+                    modalEl.addEventListener('hidden.bs.modal', function onHidden() {
+                    modalEl.removeEventListener('hidden.bs.modal', onHidden);
+                            bootstrap.Modal.getOrCreateInstance(document.getElementById('shareLargeConfirmModal')).show();
+                }, { once: true });
+                        modalInstance.hide();
+                return;
+                    }
+
+                doSubmitShare();
+                });
+
+              document.addEventListener('DOMContentLoaded', function () {
+                    document.querySelectorAll('.auto-dismiss-alert').forEach(alertEl => {
+                    const defaultDelay = alertEl.classList.contains('alert-danger') ? 5000 : 3000;
+                    const delay = parseInt(alertEl.dataset.dismissMs || defaultDelay, 10);
+                    const controller = createHoverAutoDismiss(alertEl, delay, () => {
+                            if (document.body.contains(alertEl)) {
+                        bootstrap.Alert.getOrCreateInstance(alertEl).close();
+                        }
+                    });
+                    alertEl.addEventListener('closed.bs.alert', () => controller.stop(), { once: true });
+                    });
+                });
+
+            document.querySelectorAll('.btn-single-delete').forEach(btn => {
+                btn.addEventListener('click', function () {
+                const paperId = this.getAttribute('data-paper-id');
+                const paperTitle = this.getAttribute('data-paper-title') || `文獻 #${paperId}`;
+
+                document.getElementById('deletePaperCount').textContent = '1';
+
+                const listEl = document.getElementById('deletePaperList');
+                listEl.innerHTML = '';
+                        const li = document.createElement('li');
+                li.textContent = paperTitle;
+                listEl.appendChild(li);
+
+                const hiddenInputsEl = document.getElementById('deleteSelectedInputs');
+                hiddenInputsEl.innerHTML = '';
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'selectedIds';
+                input.value = paperId;
+                hiddenInputsEl.appendChild(input);
+
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('deletePaperModal')).show();
+            });
+        });
+
+                const btnOpenDeleteModal = document.getElementById('btnOpenDeleteModal');
+        if (btnOpenDeleteModal) {
+            btnOpenDeleteModal.addEventListener('click', function () {
+                const selected = paperCheckboxes().filter(cb => cb.checked);
+
+                if (selected.length === 0) {
+                    showSelectionWarning('請先在下方表格勾選至少一篇要刪除的文獻');
+                    return;
+                }
+
+                        document.getElementById('deletePaperCount').textContent = selected.length;
+
+                const listEl = document.getElementById('deletePaperList');
+                listEl.innerHTML = '';
+
+                const hiddenInputsEl = document.getElementById('deleteSelectedInputs');
+                hiddenInputsEl.innerHTML = '';
+
+                selected.forEach((cb, idx) => {
+                            const li = document.createElement('li');
+                    li.className = idx < selected.length - 1 ? 'mb-2' : 'mb-0';
+                    li.textContent = cb.getAttribute('data-paper-title') || `文獻 #${cb.value}`;
+                    listEl.appendChild(li);
+
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                            input.name = 'selectedIds';
+                    input.value = cb.value;
+                    hiddenInputsEl.appendChild(input);
+                        });
+
+                    const modalEl = document.getElementById('deletePaperModal');
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                    });
+                }
+
+                 document.getElementById('deleteSelectedForm')?.addEventListener('submit', function () {
+                sessionStorage.removeItem(SELECTED_STORAGE_KEY);
+                  sessionStorage.setItem(SCROLL_STORAGE_KEY, String(window.scrollY));
+                });
+
+                 document.getElementById('btnOpenAiDrawer')?.addEventListener('click', () => {
+                  if (getSelectedPaperIds().length === 0) {
+                    showSelectionWarning('請先在下方表格勾選至少一篇要AI助理分析的文獻');
+                return;
+                }
+                updateSelectedCount();
+                const drawerEl = document.getElementById('aiAssistantDrawer');
+                bootstrap.Offcanvas.getOrCreateInstance(drawerEl).show();
+                });
+
+             // ===== AI 抽屜：暫存對話、手動儲存、關閉前攔截詢問 =====
+             let drawerMessages = [];
+             let drawerHasUnsaved = false;
+            let allowDrawerClose = false;
+
+                async function callAiAssistant(actionType) {
+            const selectedIds = getSelectedPaperIds();
+            const question = document.getElementById('aiQuestion').value.trim();
+            const loading = document.getElementById('aiLoading');
+            const emptyHint = document.getElementById('aiEmptyHint');
+                const box = document.getElementById('aiResponseBox');
+                const btnAsk = document.getElementById('btnAskAi');
+                const btnSyn = document.getElementById('btnSynthesize');
+                const quickBtns = document.querySelectorAll('.ai-quick-prompt');
+
+                    if (selectedIds.length === 0) {
+                showSelectionWarning('請先在下方表格勾選至少一篇要AI助理分析的文獻');
+                return;
+                }
+                if (actionType === '勾選問答' && !question) {
+                showSelectionWarning('請先輸入想詢問的問題。');
+                return;
+                    }
+
+            btnAsk.disabled = true;
+                    btnSyn.disabled = true;
+            quickBtns.forEach(b => b.disabled = true);
+                emptyHint?.classList.add('d-none');
+                loading.classList.remove('d-none');
+                box.classList.add('d-none');
+
+                try {
+                const res = await fetch('/AiAssistant/Analyze', {
+                            method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ selectedIds, actionType, question })
+                });
+                const data = await res.json();
+
+                        if (!res.ok || !data.success) {
+                    box.textContent = data.error || '分析失敗，請稍後再試。';
+                } else {
+                            box.textContent = data.response;
+                    drawerMessages.push({ role: 'user', content: question || actionType });
+                    drawerMessages.push({ role: 'assistant', content: data.response });
+                            drawerHasUnsaved = true;
+                }
+                box.classList.remove('d-none');
+                } catch (err) {
+                    box.textContent = '連線失敗：' + err.message;
+                box.classList.remove('d-none');
+            } finally {
+                btnAsk.disabled = false;
+                btnSyn.disabled = false;
+                        quickBtns.forEach(b => b.disabled = false);
+                loading.classList.add('d-none');
+                }
+            }
+
+            function showChatSavedAlert(sessionId, chatTitle) {
+                    let stack = document.getElementById('floatingAlertStack');
+            if (!stack) {
+                stack = document.createElement('div');
+                stack.id = 'floatingAlertStack';
+                stack.className = 'floating-alert-stack';
+                        document.body.appendChild(stack);
+            }
+
+            const alertEl = document.createElement('div');
+                    alertEl.className = 'alert alert-success alert-dismissible fade show shadow floating-chat-alert';
+            alertEl.setAttribute('role', 'alert');
+
+                   const textEl = document.createElement('div');
+                   textEl.className = 'alert-text d-flex align-items-start gap-2';
+                 textEl.innerHTML = `<svg class="flex-shrink-0 mt-1" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true"><path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0m-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z" /></svg>`;
+
+                  const bodyEl = document.createElement('span');
+                 const displayTitle = chatTitle ? `「${chatTitle}」` : '';
+                bodyEl.append(`對話 ${displayTitle} 已儲存至 AI 聊天室。`);
+
+                    if (sessionId) {
+                const link = document.createElement('a');
+                    link.href = `/Chat/Index?sessionId=${encodeURIComponent(sessionId)}`;
+                    link.className = 'alert-link ms-1 text-nowrap';
+                        link.textContent = '前往查看';
+                    bodyEl.appendChild(link);
+                    }
+
+                  textEl.appendChild(bodyEl);
+
+                   const closeBtn = document.createElement('button');
+                   closeBtn.type = 'button';
+                closeBtn.className = 'btn-close alert-close-btn';
+                 closeBtn.setAttribute('data-bs-dismiss', 'alert');
+                       closeBtn.setAttribute('aria-label', '關閉');
+
+                    alertEl.appendChild(textEl);
+                    alertEl.appendChild(closeBtn);
+
+                   stack.prepend(alertEl);
+
+                 const controller = createHoverAutoDismiss(alertEl, 3000, () => {
+                     if (document.body.contains(alertEl)) {
+                        bootstrap.Alert.getOrCreateInstance(alertEl).close();
+                        }
+                    });
+                   alertEl.addEventListener('closed.bs.alert', () => controller.stop(), { once: true });
+                }
+
+               async function saveDrawerConversation(redirectToChat = false) {
+                    if (drawerMessages.length === 0) {
+                    showSelectionWarning('目前還沒有可儲存的對話內容。');
+                    return;
+                    }
+
+                const selectedIds = getSelectedPaperIds();
+            const btnSave = document.getElementById('btnSaveDrawerChat');
+                const btnClose = document.getElementById('btnSaveAndClose');
+            const btnGo = document.getElementById('btnSaveAndGoChat');
+
+               if (btnSave) btnSave.disabled = true;
+                if (btnClose) btnClose.disabled = true;
+            if (btnGo) btnGo.disabled = true;
+
+                    try {
+                const res = await fetch('/Chat/SaveFromDrawer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        selectedPaperIds: selectedIds,
+                        messages: drawerMessages
+                    })
+                });
+                        const data = await res.json();
+
+                if (res.ok && data.success) {
+                    drawerHasUnsaved = false;
+                            allowDrawerClose = true;
+
+                    if (redirectToChat) {
+                        window.location.href = `/Chat/Index?sessionId=${data.sessionId}`;
+                        return;
+                    }
+
+                    const firstUserMsg = drawerMessages.find(m => m.role === 'user')?.content?.trim() || '';
+                    const savedTitle = (data.title && String(data.title).trim())
+                                || (firstUserMsg.length > 20 ? firstUserMsg.slice(0, 20) + '…' : firstUserMsg)
+                        || `#${data.sessionId}`;
+
+                    drawerMessages = [];
+                    const box = document.getElementById('aiResponseBox');
+                            const emptyHint = document.getElementById('aiEmptyHint');
+                    const questionInput = document.getElementById('aiQuestion');
+                    if (box) {
+                        box.textContent = '';
+                        box.classList.add('d-none');
+                        }
+                        emptyHint?.classList.remove('d-none');
+                    if (questionInput) questionInput.value = '';
+
+                    bootstrap.Modal.getInstance(document.getElementById('saveChatPromptModal'))?.hide();
+                    bootstrap.Offcanvas.getInstance(document.getElementById('aiAssistantDrawer'))?.hide();
+
+                    showChatSavedAlert(data.sessionId, savedTitle);
+                } else {
+                    showSelectionWarning(data.error || '儲存失敗，請稍後再試。');
+                    }
+                } catch (err) {
+                showSelectionWarning('連線失敗：' + err.message);
+            } finally {
+                if (btnSave) btnSave.disabled = false;
+                if (btnClose) btnClose.disabled = false;
+                if (btnGo) btnGo.disabled = false;
+                    }
+                }
+
+                document.getElementById('btnSaveDrawerChat')?.addEventListener('click', () => {
+            if (drawerMessages.length === 0) {
+                showSelectionWarning('目前還沒有可儲存的對話內容。');
+                        return;
+            }
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('saveChatPromptModal')).show();
+                });
+
+            document.getElementById('btnSaveAndClose')?.addEventListener('click', () => saveDrawerConversation(false));
+               document.getElementById('btnSaveAndGoChat')?.addEventListener('click', () => saveDrawerConversation(true));
+
+            document.getElementById('btnDiscardDrawerChat')?.addEventListener('click', () => {
+            drawerMessages = [];
+                    drawerHasUnsaved = false;
+            allowDrawerClose = true;
+            bootstrap.Modal.getInstance(document.getElementById('saveChatPromptModal'))?.hide();
+                bootstrap.Offcanvas.getInstance(document.getElementById('aiAssistantDrawer'))?.hide();
+                });
+
+        function tryCloseAiDrawer() {
+                    const drawerEl = document.getElementById('aiAssistantDrawer');
+            const drawerInstance = bootstrap.Offcanvas.getOrCreateInstance(drawerEl);
+
+            if (drawerHasUnsaved && !allowDrawerClose) {
+                const modalEl = document.getElementById('saveChatPromptModal');
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                        return false;
+            }
+
+            allowDrawerClose = false;
+                    drawerInstance.hide();
+            return true;
+                }
+
+        document.getElementById('btnCloseAiDrawer')?.addEventListener('click', () => {
+            tryCloseAiDrawer();
+                });
+
+        document.getElementById('aiAssistantDrawer')?.addEventListener('hide.bs.offcanvas', function (e) {
+                    if (drawerHasUnsaved && !allowDrawerClose) {
+                e.preventDefault();
+                setTimeout(() => {
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('saveChatPromptModal')).show();
+                }, 0);
+            } else {
+                        allowDrawerClose = false;
+                }
+            });
+
+                document.getElementById('btnSynthesize')?.addEventListener('click', () => callAiAssistant('未來方向彙整'));
+            document.getElementById('btnAskAi')?.addEventListener('click', () => callAiAssistant('勾選問答'));
+
+            document.getElementById('aiQuestion')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                        e.preventDefault();
+                callAiAssistant('勾選問答');
+                }
+            });
+
+            document.querySelectorAll('.ai-quick-prompt').forEach(btn => {
+            btn.addEventListener('click', () => {
+                        document.getElementById('aiQuestion').value = btn.dataset.prompt;
+                callAiAssistant('勾選問答');
+            });
+                });
+
+        const syncSelectionState = () => {
+                    restoreSelectedPaperIds();
+            updateSelectedCount();
+                };
+
+        window.addEventListener('pageshow', function () {
+            setTimeout(syncSelectionState, 0);
+                });
+
+            syncSelectionState();
+
+        // ===== 點擊整張文獻卡片任意處切換勾選（避開按鈕、連結、下拉選單與原本的勾選框） =====
+                document.querySelectorAll('.paper-card-col .topic-card').forEach(card => {
+            card.addEventListener('click', function (e) {
+                if (e.target.closest('button, a, input, label, .dropdown, .dropdown-menu')) {
+                    return;
+                }
+                const cb = this.querySelector('input[name="selectedIds"]');
+                        if (!cb) return;
+
+                cb.checked = !cb.checked;
+                saveSelectedPaperIds();
+                updateSelectedCount();
+            });
+                });
+
+            document.querySelectorAll('a[href*="/Paper/Create"], a[href*="/Paper/Edit/"]').forEach(link => {
+                link.addEventListener('click', () => {
+                sessionStorage.setItem(SCROLL_STORAGE_KEY, String(window.scrollY));
+            });
+                });
+
+             // ===== 顯示更多（Load More） + 卡片交錯淡入動畫 =====
+             function applyLoadMore(animateStartIdx = -1) {
+            const cards = paperCards();
+                    const total = cards.length;
+            const showCount = Math.min(visibleLimit, total);
+
+            cards.forEach((card, idx) => {
+                const shouldHide = idx >= showCount;
+                card.classList.toggle('d-none', shouldHide);
+
+                    if (!shouldHide && animateStartIdx >= 0 && idx >= animateStartIdx) {
+                        card.classList.remove('card-animate-in');
+                    const staggerIdx = idx - animateStartIdx;
+                    card.style.animationDelay = `${Math.min(staggerIdx * 55, 440)}ms`;
+                    void card.offsetWidth;
+                    card.classList.add('card-animate-in');
+                    }
+                });
+
+            const wrap = document.getElementById('loadMorePapersWrap');
+            const remainingEl = document.getElementById('remainingPapersCount');
+            const hintEl = document.getElementById('visiblePapersHint');
+            const remaining = total - showCount;
+
+            if (wrap) wrap.classList.toggle('d-none', total <= PAGE_SIZE || remaining <= 0);
+                if (remainingEl) remainingEl.textContent = remaining;
+                 if (hintEl) hintEl.textContent = `目前已顯示 ${showCount} / ${total} 筆文獻`;
+
+                updateSelectedCount();
+                }
+
+            document.getElementById('btnLoadMorePapers')?.addEventListener('click', () => {
+                const prevLimit = visibleLimit;
+                visibleLimit += PAGE_SIZE;
+                sessionStorage.setItem(VISIBLE_LIMIT_KEY, String(visibleLimit));
+                  applyLoadMore(prevLimit);
+                });
+
+               applyLoadMore(0);
+
+                // ===== 回到頂端（↑）浮動按鈕 =====
+            const btnBackToTop = document.getElementById('btnBackToTop');
+              const toggleBackToTop = () => {
+                if (!btnBackToTop) return;
+                const show = window.scrollY > 300;
+            btnBackToTop.classList.toggle('d-none', !show);
+                    btnBackToTop.classList.toggle('d-flex', show);
+                };
+
+              window.addEventListener('scroll', toggleBackToTop, { passive: true });
+               btnBackToTop?.addEventListener('click', () => {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                });
+                toggleBackToTop();
+
+           // ===== 還原捲動位置 =====
+                (function restorePaperScroll() {
+            const savedScrollY = sessionStorage.getItem(SCROLL_STORAGE_KEY);
+            if (savedScrollY === null) return;
+
+            sessionStorage.removeItem(SCROLL_STORAGE_KEY);
+                    const targetY = parseInt(savedScrollY, 10);
+            if (Number.isNaN(targetY)) return;
+
+                    requestAnimationFrame(() => {
+                window.scrollTo({ top: targetY, behavior: 'instant' });
+            });
+                })();
+
+            // ===== 共用：支援「滑鼠懸停暫停倒數」的自動關閉控制器 =====
+            function createHoverAutoDismiss(el, delayMs, onClose) {
+            let timerId = null;
+            let remaining = delayMs;
+                let startTime = 0;
+                let stopped = false;
+
+            function clear() {
+                        if (timerId !== null) {
+                    clearTimeout(timerId);
+                    timerId = null;
+                }
+            }
+
+            function start() {
+                if (stopped || timerId !== null) return;
+                startTime = Date.now();
+                timerId = setTimeout(() => {
+                            stopped = true;
+                    timerId = null;
+                            onClose();
+                }, remaining);
+            }
+
+            function pause() {
+                        if (stopped || timerId === null) return;
+                clear();
+                remaining = Math.max(0, remaining - (Date.now() - startTime));
+            }
+
+                function stop() {
+                stopped = true;
+                clear();
+                el.removeEventListener('mouseenter', pause);
+                el.removeEventListener('mouseleave', start);
+                    }
+
+            el.addEventListener('mouseenter', pause);
+                    el.addEventListener('mouseleave', start);
+
+            if (!el.matches(':hover')) {
+                start();
+                    }
+
+                    return { stop };
+                }
+
+                // ===== 拒絕發送（重複分享）動態提示框控制 =====
+                let shareResultAlertController = null;
+
+                function closeShareResultAlert() {
+                    const box = document.getElementById('shareResultAlert');
+                    if (!box) return;
+                    box.classList.add('d-none');
+                    if (shareResultAlertController) {
+                        shareResultAlertController.stop();
+                        shareResultAlertController = null;
+                    }
+                }
+
+                function showShareDuplicateAlertOnPage(existing) {
+                    const box = document.getElementById('shareResultAlert');
+                    const content = document.getElementById('shareResultAlertContent');
+                    if (!box || !content) return;
+
+                    if (shareResultAlertController) {
+                        shareResultAlertController.stop();
+                        shareResultAlertController = null;
+                    }
+
+                    content.className = 'alert-text d-flex align-items-start gap-2';
+                    content.innerHTML = `<svg class="flex-shrink-0 mt-1" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true"><path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M8 4a.905.905 0 0 0-.9.995l.35 3.507a.552.552 0 0 0 1.1 0l.35-3.507A.905.905 0 0 0 8 4m.002 6a1 1 0 1 0 0 2 1 1 0 0 0 0-2" /></svg>`;
+
+                    const bodyEl = document.createElement('div');
+
+                    const titleEl = document.createElement('div');
+                    titleEl.className = 'fw-bold mb-2';
+                    titleEl.textContent = '未發送任何分享，以下文獻已在對方收件夾中，無法重複分享：';
+                    bodyEl.appendChild(titleEl);
+
+                    const listEl = document.createElement('ul');
+                    listEl.className = 'mb-0 ps-3';
+                    existing.forEach((x, idx) => {
+                        const li = document.createElement('li');
+                        li.className = idx < existing.length - 1 ? 'mb-2' : 'mb-0';
+                        li.textContent = `《${x.paperTitle}》 → ${x.receiverName}`;
+                        listEl.appendChild(li);
+                    });
+                    bodyEl.appendChild(listEl);
+
+                    content.appendChild(bodyEl);
+
+                    box.classList.remove('d-none');
+
+                    const delay = parseInt(box.dataset.dismissMs || '5000', 10);
+                    shareResultAlertController = createHoverAutoDismiss(box, delay, closeShareResultAlert);
+            }
+    </script>
+}

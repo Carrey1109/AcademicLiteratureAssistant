@@ -1,0 +1,888 @@
+﻿@model AcademicLiteratureAssistant.Models.ChatSession?
+@{
+    ViewData["Title"] = Model != null ? Model.Title : "AI 聊天室";
+    var myPapers = ViewBag.MyPapers as List<AcademicLiteratureAssistant.Models.Paper> ?? new();
+    var username = ViewBag.Username as string ?? "使用者";
+    bool missingPapers = ViewBag.MissingPapers == true;
+    var boundPaperIds = Model?.SelectedPaperIds ?? "";
+    var currentFolder = ViewBag.CurrentFolder as AcademicLiteratureAssistant.Models.ChatFolder;
+    var folderSessions = ViewBag.FolderSessions as List<AcademicLiteratureAssistant.Models.ChatSession> ?? new();
+    var allUserFolders = ViewBag.AllUserFolders as List<AcademicLiteratureAssistant.Models.ChatFolder> ?? new();
+    var allUserSessions = ViewBag.AllUserSessions as List<AcademicLiteratureAssistant.Models.ChatSession> ?? new();
+    var directSubFolders = currentFolder != null
+        ? allUserFolders
+            .Where(f => f.ParentFolderId == currentFolder.FolderId)
+            .OrderByDescending(f => f.IsPinned)
+            .ThenBy(f => f.IsPinned ? f.FolderName : null)
+            .ThenByDescending(f => f.UpdatedAt)
+            .ToList()
+        : new List<AcademicLiteratureAssistant.Models.ChatFolder>();
+}
+
+<div class="d-flex flex-column" style="@(Model != null ? "height: calc(100vh - 3rem);" : "min-height: calc(100vh - 3rem);") max-width: 900px; margin: 0 auto;">
+    <!-- 懸浮於頂部的提示堆疊（成功在上、錯誤在下） -->
+    <div id="floatingAlertStack" class="floating-alert-stack">
+        <!-- 1. 成功提示（上方，3 秒自動關閉） -->
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success alert-dismissible fade show shadow floating-chat-alert auto-dismiss-alert"
+                 data-dismiss-ms="3000" role="alert">
+                <div class="alert-text d-flex align-items-start gap-2">
+                    <svg class="flex-shrink-0 mt-1" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0m-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z" />
+                    </svg>
+                    <span>@TempData["Success"]</span>
+                </div>
+                <button type="button" class="btn-close alert-close-btn" data-bs-dismiss="alert" aria-label="關閉"></button>
+            </div>
+        }
+
+        <!-- 2. 錯誤提示（下方，5 秒自動關閉） -->
+        @if (TempData["Error"] != null)
+        {
+            var errorLines = TempData["Error"]!.ToString()!
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+            <div class="alert alert-danger alert-dismissible fade show shadow floating-chat-alert auto-dismiss-alert"
+                 data-dismiss-ms="5000" role="alert">
+                <div class="alert-text d-flex align-items-start gap-2">
+                    <svg class="flex-shrink-0 mt-1" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M8 4a.905.905 0 0 0-.9.995l.35 3.507a.552.552 0 0 0 1.1 0l.35-3.507A.905.905 0 0 0 8 4m.002 6a1 1 0 1 0 0 2 1 1 0 0 0 0-2" />
+                    </svg>
+                    <div>
+                        @if (errorLines.Length > 1)
+                        {
+                            <div class="fw-bold mb-2">@errorLines[0]</div>
+                            <ul class="mb-0 ps-3">
+                                @for (int i = 1; i < errorLines.Length; i++)
+                                {
+                                    <li class="@(i < errorLines.Length - 1 ? "mb-2" : "mb-0")">@errorLines[i].TrimStart('•', ' ')</li>
+                                }
+                            </ul>
+                        }
+                        else
+                        {
+                            @TempData["Error"]
+                        }
+                    </div>
+                </div>
+                <button type="button" class="btn-close alert-close-btn" data-bs-dismiss="alert" aria-label="關閉"></button>
+            </div>
+        }
+    </div>
+
+    @if (Model == null && currentFolder != null)
+    {
+        <!-- 取消內部 overflow-y-auto，統一使用瀏覽器外部滾輪 -->
+        <div class="px-3 pb-5">
+            <!-- 對話框區塊：進入資料夾時先上下左右置中 -->
+            <div class="d-flex flex-column align-items-center text-center mx-auto pb-5"
+                 style="padding-top: max(3rem, calc(50vh - 190px)); max-width: 720px; width: 100%;">
+                <h2 class="fw-bold mb-2">📁 @currentFolder.FolderName</h2>
+                <p class="text-muted fs-5 mb-4">在此資料夾中開始新的文獻分析對話</p>
+
+                <div class="w-100">
+                    <div class="border rounded-4 shadow-sm p-2 bg-body-tertiary">
+                        <div id="selectedPaperTags" class="d-flex flex-wrap gap-1 px-2 pt-1 mb-2"></div>
+                        <div class="d-flex align-items-center gap-2 px-1">
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill text-nowrap"
+                                    data-bs-toggle="modal" data-bs-target="#selectPapersModal">
+                                ＋ 選擇論文
+                            </button>
+                            <input type="text" id="chatInput" class="form-control border-0 bg-transparent shadow-none"
+                                   placeholder="輸入你的問題（需先選擇至少 1 篇論文）..." />
+                            <button type="button" id="btnSendChat" class="btn btn-primary rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                                    style="width: 38px; height: 38px;" title="發送">
+                                <svg class="send-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                                    <path d="M15.854.146a.5.5 0 0 1 .11.54l-5.819 14.547a.75.75 0 0 1-1.329.124l-3.178-4.995L.643 7.184a.75.75 0 0 1 .124-1.33L15.314.037a.5.5 0 0 1 .54.11ZM6.636 10.07l2.761 4.338L14.13 2.576zm6.787-8.201L1.591 6.602l4.339 2.76z" />
+                                </svg>
+                                <span class="spinner-border spinner-border-sm d-none send-spinner" role="status"></span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 快速分析指令 -->
+                    <div class="text-center mt-3">
+                        <div class="small text-muted mb-2">快速分析</div>
+                        <div class="d-flex flex-wrap justify-content-center gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill d-inline-flex align-items-center gap-1 ai-quick-prompt"
+                                    data-prompt="比較這幾篇論文的研究方法與統計方法差異">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                    <path d="M4 11H2v3h2zm5-4H7v7h2zm5-5h-2v12h2zm-2-1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM6 7a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zm-5 4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z" />
+                                </svg>
+                                <span>比較研究與統計方法</span>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill d-inline-flex align-items-center gap-1 ai-quick-prompt"
+                                    data-prompt="比較這幾篇論文彼此之間的關聯性、共通點與差異">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                    <path d="M6.354 5.5H4a3 3 0 0 0 0 6h3a3 3 0 0 0 2.83-4H9q-.13 0-.25.031A2 2 0 0 1 7 10.5H4a2 2 0 1 1 0-4h1.535c.218-.376.495-.714.82-1z" />
+                                    <path d="M9 5.5a3 3 0 0 0-2.83 4h1.098A2 2 0 0 1 9 6.5h3a2 2 0 1 1 0 4h-1.535a4 4 0 0 1-.82 1H12a3 3 0 1 0 0-6z" />
+                                </svg>
+                                <span>比較文獻彼此的關聯性</span>
+                            </button>
+                            <button type="button" id="btnSynthesize" class="btn btn-sm btn-outline-primary rounded-pill d-inline-flex align-items-center gap-1">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                    <path d="M2 6a6 6 0 1 1 10.174 4.31c-.203.196-.359.4-.453.619l-.762 1.769A.5.5 0 0 1 10.5 13a.5.5 0 0 1 0 1 .5.5 0 0 1 0 1l-.224.447a1 1 0 0 1-.894.553H6.618a1 1 0 0 1-.894-.553L5.5 15a.5.5 0 0 1 0-1 .5.5 0 0 1 0-1 .5.5 0 0 1-.46-.302l-.761-1.77a2 2 0 0 0-.453-.618A5.98 5.98 0 0 1 2 6m6-5a5 5 0 0 0-3.479 8.592c.263.254.514.564.676.941L5.83 12h4.342l.632-1.467c.162-.377.413-.687.676-.941A5 5 0 0 0 8 1" />
+                                </svg>
+                                <span>彙整未來研究方向</span>
+                            </button>
+                        </div>
+                    </div>
+
+
+                    @if (folderSessions.Any())
+                    {
+                        <div class="form-check form-switch d-inline-flex align-items-center gap-2 mt-3">
+                            <input class="form-check-input mt-0" type="checkbox" id="summarizeFolderSwitch" />
+                            <label class="form-check-label small text-muted" for="summarizeFolderSwitch">
+                                整合本資料夾所有對話（@folderSessions.Count 串）的脈絡繼續討論
+                            </label>
+                        </div>
+                    }
+
+                    <div id="chatSendLoading" class="d-none mt-3 text-muted small">
+                        <span class="spinner-border spinner-border-sm me-2"></span>
+                        AI 正在分析所選論文並生成回答，請稍候...
+                    </div>
+                </div>
+            </div>
+
+            <!-- 對話框下方：依內容自動切換「僅對話 / 僅子資料夾 / 上資料夾下對話」 -->
+            <div class="mx-auto w-100" style="max-width: 720px;">
+                @if (!directSubFolders.Any() && !folderSessions.Any())
+                {
+                    <div class="text-muted small py-3 border rounded-3 text-center">
+                        此資料夾目前還沒有子資料夾或對話，直接在上方輸入問題即可建立對話。
+                    </div>
+                }
+                else
+                {
+                    <!-- 子資料夾區塊（有子資料夾才顯示，可展開／收合） -->
+                    @if (directSubFolders.Any())
+                    {
+                        <div class="small text-muted fw-semibold mb-2">子資料夾（@directSubFolders.Count）</div>
+                        <div class="@(folderSessions.Any() ? "mb-4" : "")">
+                            @foreach (var sub in directSubFolders)
+                            {
+                                @await Html.PartialAsync("_FolderContentTree", sub, new ViewDataDictionary(ViewData)
+                                {
+                                    ["AllFolders"] = allUserFolders,
+                                    ["AllSessions"] = allUserSessions
+                                })
+                            }
+                        </div>
+                    }
+
+                    <!-- 對話區塊（有對話才顯示，排版與現在完全一致） -->
+                    @if (folderSessions.Any())
+                    {
+                        <div class="small text-muted fw-semibold mb-2">此資料夾的對話（@folderSessions.Count）</div>
+                        <div class="list-group">
+                            @foreach (var s in folderSessions)
+                            {
+                                <div class="list-group-item list-group-item-action folder-session-row chat-item d-flex justify-content-between align-items-start gap-3 py-3 border-0 border-bottom">
+                                    <a asp-controller="Chat" asp-action="Index" asp-route-sessionId="@s.SessionId"
+                                       class="text-decoration-none text-body flex-grow-1 min-w-0">
+                                        <div class="fs-5 fw-bold text-break mb-1">@(s.IsPinned ? "📌 " : "")@s.Title</div>
+                                        <small class="text-muted d-block text-break" style="line-height: 1.5;">@s.PaperTitlesSnapshot</small>
+                                    </a>
+                                    <div class="d-flex align-items-center gap-2 flex-shrink-0 pt-1">
+                                        <small class="text-muted text-nowrap">@s.UpdatedAt.ToString("yyyy/MM/dd HH:mm")</small>
+                                        @await Html.PartialAsync("_ChatItemMenu", s, new ViewDataDictionary(ViewData))
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    }
+    else if (Model == null)
+    {
+        <!-- 狀態 2：未點進任何對話也不在資料夾內：Gemini 風格置中首頁 -->
+        <div id="chatEmptyState" class="flex-grow-1 d-flex flex-column justify-content-center align-items-center text-center px-3">
+            <h2 class="fw-bold mb-2">嗨，@username</h2>
+            <p class="text-muted fs-5 mb-4">今天想一起分析哪幾篇文獻？</p>
+
+            <div class="w-100" style="max-width: 720px;">
+                <div class="border rounded-4 shadow-sm p-2 bg-body-tertiary">
+                    <div id="selectedPaperTags" class="d-flex flex-wrap gap-1 px-2 pt-1 mb-2"></div>
+                    <div class="d-flex align-items-center gap-2 px-1">
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill text-nowrap"
+                                data-bs-toggle="modal" data-bs-target="#selectPapersModal">
+                            ＋ 選擇論文
+                        </button>
+                        <input type="text" id="chatInput" class="form-control border-0 bg-transparent shadow-none"
+                               placeholder="輸入你的問題（需先選擇至少 1 篇論文）..." />
+                        <button type="button" id="btnSendChat" class="btn btn-primary rounded-circle d-inline-flex align-items-center justify-content-center"
+                                style="width: 38px; height: 38px;" title="發送">
+                            <svg class="send-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                                <path d="M15.854.146a.5.5 0 0 1 .11.54l-5.819 14.547a.75.75 0 0 1-1.329.124l-3.178-4.995L.643 7.184a.75.75 0 0 1 .124-1.33L15.314.037a.5.5 0 0 1 .54.11ZM6.636 10.07l2.761 4.338L14.13 2.576zm6.787-8.201L1.591 6.602l4.339 2.76z" />
+                            </svg>
+                            <span class="spinner-border spinner-border-sm d-none send-spinner" role="status"></span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 快速分析指令 -->
+                <div class="text-center mt-3">
+                    <div class="small text-muted mb-2">快速分析</div>
+                    <div class="d-flex flex-wrap justify-content-center gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill d-inline-flex align-items-center gap-1 ai-quick-prompt"
+                                data-prompt="比較這幾篇論文的研究方法與統計方法差異">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                <path d="M4 11H2v3h2zm5-4H7v7h2zm5-5h-2v12h2zm-2-1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM6 7a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zm-5 4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z" />
+                            </svg>
+                            <span>比較研究與統計方法</span>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill d-inline-flex align-items-center gap-1 ai-quick-prompt"
+                                data-prompt="比較這幾篇論文彼此之間的關聯性、共通點與差異">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                <path d="M6.354 5.5H4a3 3 0 0 0 0 6h3a3 3 0 0 0 2.83-4H9q-.13 0-.25.031A2 2 0 0 1 7 10.5H4a2 2 0 1 1 0-4h1.535c.218-.376.495-.714.82-1z" />
+                                <path d="M9 5.5a3 3 0 0 0-2.83 4h1.098A2 2 0 0 1 9 6.5h3a2 2 0 1 1 0 4h-1.535a4 4 0 0 1-.82 1H12a3 3 0 1 0 0-6z" />
+                            </svg>
+                            <span>比較文獻彼此的關聯性</span>
+                        </button>
+                        <button type="button" id="btnSynthesize" class="btn btn-sm btn-outline-primary rounded-pill d-inline-flex align-items-center gap-1">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                <path d="M2 6a6 6 0 1 1 10.174 4.31c-.203.196-.359.4-.453.619l-.762 1.769A.5.5 0 0 1 10.5 13a.5.5 0 0 1 0 1 .5.5 0 0 1 0 1l-.224.447a1 1 0 0 1-.894.553H6.618a1 1 0 0 1-.894-.553L5.5 15a.5.5 0 0 1 0-1 .5.5 0 0 1 0-1 .5.5 0 0 1-.46-.302l-.761-1.77a2 2 0 0 0-.453-.618A5.98 5.98 0 0 1 2 6m6-5a5 5 0 0 0-3.479 8.592c.263.254.514.564.676.941L5.83 12h4.342l.632-1.467c.162-.377.413-.687.676-.941A5 5 0 0 0 8 1" />
+                            </svg>
+                            <span>彙整未來研究方向</span>
+                        </button>
+                    </div>
+                </div>
+
+
+                <div id="chatSendLoading" class="d-none mt-3 text-muted small">
+                    <span class="spinner-border spinner-border-sm me-2"></span>
+                    AI 正在分析所選論文並生成回答，請稍候...
+                </div>
+            </div>
+        </div>
+        <div id="chatMessagesContainer" class="flex-grow-1 overflow-auto px-2 py-3 d-none"></div>
+    }
+    else
+    {
+        <!-- 狀態 3：已點進某筆對話（Model 必不為 null） -->
+        <div class="border-bottom pb-2 mb-2 px-2">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h5 class="fw-bold mb-0">@Model.Title</h5>
+                    <small class="text-muted">建立於 @Model.CreatedAt.ToString("yyyy/MM/dd HH:mm")</small>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill"
+                        data-bs-toggle="modal" data-bs-target="#selectPapersModal">
+                    調整討論論文
+                </button>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.PaperTitlesSnapshot))
+            {
+                <div class="small text-muted mt-1 text-truncate" title="@Model.PaperTitlesSnapshot">
+                    討論論文：@Model.PaperTitlesSnapshot
+                </div>
+            }
+            @if (missingPapers)
+            {
+                <div class="alert alert-warning py-1 px-2 small mt-2 mb-0">
+                    你的文獻庫中缺少部分原討論論文；你仍可瀏覽歷史紀錄，若要繼續追問請先點擊「調整討論論文」。
+                </div>
+            }
+        </div>
+
+        <div id="chatMessagesContainer" class="flex-grow-1 overflow-auto px-2 py-2">
+            @foreach (var m in Model.Messages)
+            {
+                if (m.Role == "user")
+                {
+                    <div class="d-flex justify-content-end mb-3">
+                        <div class="bg-primary text-white rounded-4 px-3 py-2 shadow-sm" style="max-width: 78%; white-space: pre-wrap;">@m.Content</div>
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex justify-content-start mb-3">
+                        <div class="bg-body-tertiary border rounded-4 px-3 py-2" style="max-width: 85%; white-space: pre-wrap; line-height: 1.65;">@m.Content</div>
+                    </div>
+                }
+            }
+        </div>
+
+        <div id="chatSendLoading" class="d-none px-2 py-1 text-muted small">
+            <span class="spinner-border spinner-border-sm me-2"></span>
+            AI 正在分析所選論文並生成回答，請稍候...
+        </div>
+
+        <div class="pt-2 border-top">
+            <div class="border rounded-4 shadow-sm p-2 bg-body-tertiary">
+                <div id="selectedPaperTags" class="d-flex flex-wrap gap-1 px-2 pt-1 mb-1"></div>
+                <div class="d-flex align-items-center gap-2 px-1">
+                    <input type="text" id="chatInput" class="form-control border-0 bg-transparent shadow-none"
+                           placeholder="繼續追問..." />
+                    <button type="button" id="btnSendChat" class="btn btn-primary rounded-circle d-inline-flex align-items-center justify-content-center"
+                            style="width: 38px; height: 38px;" title="發送">
+                        <svg class="send-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                            <path d="M15.854.146a.5.5 0 0 1 .11.54l-5.819 14.547a.75.75 0 0 1-1.329.124l-3.178-4.995L.643 7.184a.75.75 0 0 1 .124-1.33L15.314.037a.5.5 0 0 1 .54.11ZM6.636 10.07l2.761 4.338L14.13 2.576zm6.787-8.201L1.591 6.602l4.339 2.76z" />
+                        </svg>
+                        <span class="spinner-border spinner-border-sm d-none send-spinner" role="status"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- 選擇討論論文 Modal（至少選 1 篇才能送出） -->
+@{
+    var topics = ViewBag.Topics as List<AcademicLiteratureAssistant.Models.Topic> ?? new();
+    var availableYears = ViewBag.AvailableYears as List<int> ?? new();
+}
+
+<div class="modal fade" id="selectPapersModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered" style="height: 85vh;">
+        <div class="modal-content h-100 d-flex flex-column overflow-hidden">
+            <!-- Header（固定） -->
+            <div class="modal-header flex-shrink-0">
+                <h5 class="modal-title fw-bold">選擇要討論的論文</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+            </div>
+
+            <!-- Body：取消整體滾動，改由內部清單區獨自滾動 -->
+            <div class="modal-body d-flex flex-column overflow-hidden p-0">
+                <!-- 固定區：搜尋與排序欄位（不列入滾輪範圍） -->
+                <div class="flex-shrink-0 bg-body-tertiary border-bottom px-4 py-3">
+                    <!-- 第一排：4 個篩選條件（帶小標籤，寬度剛好 3+2+3+4 = 12） -->
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-3">
+                            <label for="modalTopicFilter" class="form-label small text-muted mb-1">主題</label>
+                            <select id="modalTopicFilter" class="form-select form-select-sm rounded-3">
+                                <option value="">所有主題</option>
+                                @foreach (var t in topics)
+                                {
+                                    <option value="@t.TopicId">@t.TopicName</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="col-md-2">
+                            <label for="modalYearFilterBtn" class="form-label small text-muted mb-1">發表年份</label>
+                            <div class="dropdown">
+                                <button id="modalYearFilterBtn"
+                                        class="form-select form-select-sm rounded-3 text-start text-truncate"
+                                        type="button"
+                                        data-bs-toggle="dropdown"
+                                        data-bs-auto-close="outside"
+                                        aria-expanded="false">
+                                    所有年份
+                                </button>
+                                <div class="dropdown-menu p-2 shadow-sm w-100" style="max-height: 220px; overflow-y: auto;">
+                                    @if (!availableYears.Any())
+                                    {
+                                        <div class="text-muted small px-2">尚無年份資料</div>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var year in availableYears)
+                                        {
+                                            <div class="form-check px-2 py-1 ms-3">
+                                                <input class="form-check-input modal-year-cb" type="checkbox" value="@year" id="myear_@year" />
+                                                <label class="form-check-label w-100" for="myear_@year" style="cursor: pointer;">@year</label>
+                                            </div>
+                                        }
+                                    }
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label for="modalAuthorFilter" class="form-label small text-muted mb-1">作者</label>
+                            <input type="text" id="modalAuthorFilter" class="form-control form-control-sm rounded-3" placeholder="輸入作者關鍵字..." />
+                        </div>
+
+                        <div class="col-md-4">
+                            <label for="modalKeywordFilter" class="form-label small text-muted mb-1">關鍵字</label>
+                            <input type="text" id="modalKeywordFilter" class="form-control form-control-sm rounded-3" placeholder="搜尋標題或核心主題..." />
+                        </div>
+                    </div>
+
+                    <!-- 第二排：符合筆數 + 清除條件（左）、排序選單（右） -->
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 pt-2 border-top">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="small text-muted">
+                                符合條件：<strong id="modalVisibleCount" class="text-body">@myPapers.Count</strong> 篇
+                            </span>
+                            <button type="button" id="btnResetModalFilter" class="btn btn-sm btn-link text-decoration-none p-0 ms-1">
+                                清除條件
+                            </button>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-2">
+                            <label for="modalSortSelect" class="small text-muted text-nowrap mb-0">排序方式</label>
+                            <select id="modalSortSelect" class="form-select form-select-sm rounded-3" style="width: 190px;">
+                                <option value="title_asc">論文標題 (A → Z)</option>
+                                <option value="topic_asc">主題標題 (A → Z)</option>
+                                <option value="year_desc">發表年份 (新 → 舊)</option>
+                                <option value="year_asc">發表年份 (舊 → 新)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 滾動區：只有論文卡片清單會上下捲動 -->
+                <div id="modalPaperList" class="flex-grow-1 overflow-auto px-4 py-3 d-flex flex-column gap-2">
+                    @if (!myPapers.Any())
+                    {
+                        <div class="text-center text-muted py-4">你的文獻資料庫目前沒有任何論文，請先新增論文。</div>
+                    }
+                    else
+                    {
+                        @foreach (var p in myPapers)
+                        {
+                            var isChecked = boundPaperIds.Split(',', StringSplitOptions.RemoveEmptyEntries).Contains(p.PaperId.ToString());
+                            var coreTopicContent = !string.IsNullOrWhiteSpace(p.ExtractedTopic)
+                                ? p.ExtractedTopic
+                                : "尚未填寫萃取核心主題。";
+
+                            <div class="card shadow-sm topic-card position-relative overflow-hidden modal-paper-item flex-shrink-0"
+                                 data-topic-id="@p.TopicId"
+                                 data-topic-name="@(p.Topic?.TopicName ?? "")"
+                                 data-title="@(p.Title ?? "")"
+                                 data-year="@(p.PublishYear?.ToString() ?? "")"
+                                 data-authors="@((p.Authors ?? "").ToLowerInvariant())"
+                                 data-keyword="@($"{p.Title} {p.ExtractedTopic} {p.Authors}".ToLowerInvariant())">
+                                <div class="card-body py-2 px-3 d-flex align-items-center justify-content-between gap-3">
+                                    <!-- 左側：Checkbox + 主題與完整論文標題/作者 -->
+                                    <div class="d-flex align-items-center gap-3 flex-grow-1 min-w-0">
+                                        <input class="form-check-input chat-paper-cb flex-shrink-0 mt-0"
+                                               type="checkbox"
+                                               value="@p.PaperId"
+                                               data-title="@p.Title"
+                                               id="cp_@p.PaperId"
+                                               style="cursor: pointer; position: relative; z-index: 3;"
+                                        @(isChecked ? "checked" : "") />
+                                        <label class="flex-grow-1 min-w-0 mb-0" for="cp_@p.PaperId" style="cursor: pointer;">
+                                            <div class="d-flex align-items-start gap-2 min-w-0">
+                                                <span class="badge bg-info text-dark flex-shrink-0 mt-1">@p.Topic?.TopicName</span>
+                                                <strong class="flex-grow-1 min-w-0 text-break" style="line-height: 1.4;">@p.Title</strong>
+                                            </div>
+                                            <div class="small text-muted text-truncate mt-1">作者：@(string.IsNullOrWhiteSpace(p.Authors) ? "未填寫" : p.Authors)</div>
+                                        </label>
+                                    </div>
+
+                                    <!-- 最右側：年份單獨顯示 -->
+                                    <span class="topic-paper-link d-inline-flex align-items-center gap-1 text-nowrap flex-shrink-0 ms-auto" title="發表年份">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
+                                            <path d="M3.5 0a.5.5 0 0 1 .5.5V1h8V.5a.5.5 0 0 1 1 0V1h1a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h1V.5a.5.5 0 0 1 .5-.5M1 4v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V4z" />
+                                        </svg>
+                                        <span class="fw-bold">@p.PublishYear</span>
+                                        <span class="small">年</span>
+                                    </span>
+                                </div>
+
+                                <!-- 覆蓋整張卡片的深灰遮罩（深淺色模式皆同，顯示萃取核心主題） -->
+                                <div class="topic-card-overlay">
+                                    <div class="topic-card-overlay-title pb-2 mb-2 border-bottom border-secondary">
+                                        核心主題
+                                    </div>
+                                    <div class="topic-card-overlay-text">@coreTopicContent</div>
+                                </div>
+                            </div>
+                        }
+                        <div id="modalNoMatchMsg" class="text-center text-muted py-4 d-none">
+                            找不到符合目前搜尋條件的論文。
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Footer（固定） -->
+            <div class="modal-footer flex-shrink-0 justify-content-between">
+                <div class="form-check d-flex align-items-center gap-2 mb-0">
+                    <input class="form-check-input mt-0" type="checkbox" id="modalSelectAllPapers" style="cursor: pointer;" />
+                    <label class="form-check-label user-select-none" for="modalSelectAllPapers" style="cursor: pointer;">
+                        全選目前顯示論文（已選 <strong id="modalSelectedCount" class="text-primary">0</strong> 篇）
+                    </label>
+                </div>
+                <button type="button" class="btn btn-primary" data-bs-dismiss="modal" onclick="renderSelectedPaperTags()">完成選擇</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 移動對話至資料夾 Modal -->
+<div class="modal fade" id="moveFolderModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-controller="Chat" asp-action="MoveToFolder" method="post" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="sessionId" id="moveSessionId" />
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">移動「<span id="moveSessionTitle"></span>」</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <select name="folderId" id="moveFolderSelect" class="form-select">
+                    <option value="">（移回近期對話／未分類）</option>
+                    @foreach (var f in ViewContext.HttpContext.RequestServices
+                        .GetRequiredService<AcademicLiteratureAssistant.Data.ApplicationDbContext>()
+                        .ChatFolders.Where(x => x.UserId == ViewContext.HttpContext.Session.GetInt32("UserId")).ToList())
+                    {
+                        <option value="@f.FolderId">@f.FolderName</option>
+                    }
+                </select>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="submit" class="btn btn-primary">確定移動</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 編輯對話名稱 Modal -->
+<div class="modal fade" id="renameChatModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-controller="Chat" asp-action="RenameSession" method="post" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="sessionId" id="renameSessionId" />
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">編輯對話名稱</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="text" name="newTitle" id="renameSessionInput" class="form-control" required maxlength="100" />
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="submit" class="btn btn-primary">儲存</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="minPapersWarningModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold text-danger">提示</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+            </div>
+            <div class="modal-body">
+                「比較彼此論文的關聯性」至少需要選擇<strong class="text-danger">2 篇</strong>論文才可以進行分析，請先勾選足夠的論文後再試一次。
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">知道了</button>
+                <button type="button" class="btn btn-primary" data-bs-dismiss="modal"
+                        data-bs-toggle="modal" data-bs-target="#selectPapersModal">
+                    前往選擇論文
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 移動資料夾 Modal（移至其他資料夾底下） -->
+<div class="modal fade" id="moveFolderTreeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-controller="Chat" asp-action="MoveFolder" method="post" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="folderId" id="moveTreeFolderId" />
+            <input type="hidden" name="currentSessionId" value="@(Model?.SessionId)" />
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">移動資料夾「<span id="moveTreeFolderTitle"></span>」</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <select name="targetParentFolderId" id="moveTreeParentSelect" class="form-select">
+                    <option value="">（移回最外層）</option>
+                    @foreach (var f in ViewContext.HttpContext.RequestServices
+                        .GetRequiredService<AcademicLiteratureAssistant.Data.ApplicationDbContext>()
+                        .ChatFolders.Where(x => x.UserId == ViewContext.HttpContext.Session.GetInt32("UserId"))
+                        .OrderBy(x => x.FolderName).ToList())
+                    {
+                        <option value="@f.FolderId">@f.FolderName</option>
+                    }
+                </select>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="submit" class="btn btn-primary">確定移動</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 共用提示 Modal（取代原生 alert） -->
+<div class="modal fade" id="appNoticeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title fw-bold text-danger" id="appNoticeModalTitle">提示</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+            </div>
+            <div class="modal-body" id="appNoticeModalBody"></div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-primary btn-sm" data-bs-dismiss="modal">確定</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let currentSessionId = @(Model?.SessionId.ToString() ?? "null");
+        const currentFolderId = @(currentFolder?.FolderId.ToString() ?? "null");
+
+        function getSelectedPaperIds() {
+            return Array.from(document.querySelectorAll('.chat-paper-cb:checked')).map(cb => parseInt(cb.value, 10));
+        }
+
+        function renderSelectedPaperTags() {
+            const container = document.getElementById('selectedPaperTags');
+            if (!container) return;
+            const checked = Array.from(document.querySelectorAll('.chat-paper-cb:checked'));
+            container.innerHTML = checked.map(cb =>
+                `<span class="badge bg-secondary-subtle text-body border text-truncate" style="max-width:220px;">${escapeHtml(cb.dataset.title || '')}</span>`
+            ).join('');
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text ?? '';
+            return div.innerHTML;
+        }
+
+        // ===== 送出訊息（支援 summarizeFolder、Loading Spinner 與自動歸入 currentFolderId） =====
+        async function sendChatMessage() {
+            const input = document.getElementById('chatInput');
+            const msg = input?.value.trim() || '';
+            if (!msg) return;
+
+            const paperIds = getSelectedPaperIds();
+            const summarizeFolder = document.getElementById('summarizeFolderSwitch')?.checked === true;
+
+            if (!currentSessionId && !summarizeFolder && paperIds.length === 0) {
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('selectPapersModal')).show();
+                return;
+            }
+
+            const btn = document.getElementById('btnSendChat');
+            const sendIcon = btn?.querySelector('.send-icon');
+            const sendSpinner = btn?.querySelector('.send-spinner');
+            const loadingBox = document.getElementById('chatSendLoading');
+
+            if (btn) btn.disabled = true;
+            sendIcon?.classList.add('d-none');
+            sendSpinner?.classList.remove('d-none');
+            loadingBox?.classList.remove('d-none');
+            input.value = '';
+
+            try {
+                const res = await fetch('/Chat/SendMessage', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        sessionId: currentSessionId,
+                        folderId: currentFolderId,
+                        summarizeFolder: summarizeFolder,
+                        selectedPaperIds: paperIds,
+                        message: msg
+                    })
+                });
+                const data = await res.json();
+
+                if (!res.ok || !data.success) {
+                    showFloatingAlert(data.error || '發送失敗，請稍後再試。', 'danger');
+                    if (data.needSelectPapers) {
+                        bootstrap.Modal.getOrCreateInstance(document.getElementById('selectPapersModal')).show();
+                    }
+                    return;
+                }
+
+                if (data.isNew) {
+                    window.location.href = `/Chat/Index?sessionId=${data.sessionId}`;
+                    return;
+                }
+
+                const box = document.getElementById('chatMessagesContainer');
+                if (box) {
+                    box.innerHTML += `
+                                <div class="d-flex justify-content-end mb-3">
+                                    <div class="bg-primary text-white rounded-4 px-3 py-2 shadow-sm" style="max-width:78%;white-space:pre-wrap;">${escapeHtml(msg)}</div>
+                                </div>
+                                <div class="d-flex justify-content-start mb-3">
+                                    <div class="bg-body-tertiary border rounded-4 px-3 py-2" style="max-width:85%;white-space:pre-wrap;line-height:1.65;">${escapeHtml(data.reply)}</div>
+                                </div>`;
+                    box.scrollTop = box.scrollHeight;
+                }
+            } catch (err) {
+                showFloatingAlert('連線失敗：' + err.message, 'danger');
+            } finally {
+                if (btn) btn.disabled = false;
+                sendIcon?.classList.remove('d-none');
+                sendSpinner?.classList.add('d-none');
+                loadingBox?.classList.add('d-none');
+            }
+        }
+
+        document.getElementById('btnSendChat')?.addEventListener('click', sendChatMessage);
+        document.getElementById('chatInput')?.addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                sendChatMessage();
+            }
+        });
+
+        document.querySelectorAll('.quick-chip').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const minPapers = parseInt(btn.dataset.minPapers || '1', 10);
+                const summarizeFolder = document.getElementById('summarizeFolderSwitch')?.checked === true;
+                const paperIds = getSelectedPaperIds();
+                if (minPapers >= 2 && !summarizeFolder && paperIds.length < minPapers) {
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('minPapersWarningModal')).show();
+                    return;
+                }
+                const input = document.getElementById('chatInput');
+                if (input) {
+                    input.value = btn.dataset.prompt;
+                    sendChatMessage();
+                }
+            });
+        });
+
+        // ===== 備援 Modal 開啟函式（若有保留舊 Modal 則可繼續使用） =====
+        function openMoveFolderModal(id, title, folderId) {
+            const modalEl = document.getElementById('moveFolderModal');
+            if (!modalEl) return;
+            document.getElementById('moveSessionId').value = id;
+            document.getElementById('moveSessionTitle').textContent = title;
+            document.getElementById('moveFolderSelect').value = folderId ?? '';
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+
+        function openRenameChatModal(id, title) {
+            const modalEl = document.getElementById('renameChatModal');
+            if (!modalEl) return;
+            document.getElementById('renameSessionId').value = id;
+            document.getElementById('renameSessionInput').value = title;
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+
+        function openMoveFolderTreeModal(id, name, parentId) {
+            const modalEl = document.getElementById('moveFolderTreeModal');
+            if (!modalEl) return;
+            document.getElementById('moveTreeFolderId').value = id;
+            document.getElementById('moveTreeFolderTitle').textContent = name;
+            document.getElementById('moveTreeParentSelect').value = parentId ?? '';
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+
+        // ===== 選擇論文 Modal：即時篩選、排序與全選 =====
+        function filterModalPapers() {
+            const topicId = document.getElementById('modalTopicFilter')?.value || '';
+            const selectedYears = Array.from(document.querySelectorAll('.modal-year-cb:checked')).map(cb => cb.value);
+            const authorKw = (document.getElementById('modalAuthorFilter')?.value || '').trim().toLowerCase();
+            const textKw = (document.getElementById('modalKeywordFilter')?.value || '').trim().toLowerCase();
+
+            const yearBtn = document.getElementById('modalYearFilterBtn');
+            if (yearBtn) {
+                yearBtn.textContent = selectedYears.length > 0 ? `年份 (已選 ${selectedYears.length})` : '-- 所有年份 --';
+            }
+
+            let visibleCount = 0;
+            document.querySelectorAll('.modal-paper-item').forEach(card => {
+                const matchTopic = !topicId || card.dataset.topicId === topicId;
+                const matchYear = selectedYears.length === 0 || selectedYears.includes(card.dataset.year);
+                const matchAuthor = !authorKw || (card.dataset.authors || '').includes(authorKw);
+                const matchKw = !textKw || (card.dataset.keyword || '').includes(textKw);
+
+                const show = matchTopic && matchYear && matchAuthor && matchKw;
+                card.classList.toggle('d-none', !show);
+                if (show) visibleCount++;
+            });
+
+            document.getElementById('modalNoMatchMsg')?.classList.toggle('d-none', visibleCount > 0);
+            const visibleCountEl = document.getElementById('modalVisibleCount');
+            if (visibleCountEl) visibleCountEl.textContent = visibleCount;
+            syncModalSelectAll();
+        }
+
+        function sortModalPapers() {
+            const list = document.getElementById('modalPaperList');
+            const sortBy = document.getElementById('modalSortSelect')?.value || 'title_asc';
+            if (!list) return;
+
+            const cards = Array.from(list.querySelectorAll('.modal-paper-item'));
+            cards.sort((a, b) => {
+                if (sortBy === 'topic_asc') {
+                    return (a.dataset.topicName || '').localeCompare(b.dataset.topicName || '', 'zh-Hant')
+                        || (a.dataset.title || '').localeCompare(b.dataset.title || '', 'zh-Hant');
+                }
+                if (sortBy === 'year_desc') {
+                    return (parseInt(b.dataset.year || '0', 10) - parseInt(a.dataset.year || '0', 10))
+                        || (a.dataset.title || '').localeCompare(b.dataset.title || '', 'zh-Hant');
+                }
+                if (sortBy === 'year_asc') {
+                    return (parseInt(a.dataset.year || '9999', 10) - parseInt(b.dataset.year || '9999', 10))
+                        || (a.dataset.title || '').localeCompare(b.dataset.title || '', 'zh-Hant');
+                }
+                return (a.dataset.title || '').localeCompare(b.dataset.title || '', 'zh-Hant');
+            });
+
+            const noMatch = document.getElementById('modalNoMatchMsg');
+            cards.forEach(c => list.insertBefore(c, noMatch || null));
+        }
+
+        function syncModalSelectAll() {
+            const visibleCbs = Array.from(document.querySelectorAll('.modal-paper-item:not(.d-none) .chat-paper-cb'));
+            const checkedVisible = visibleCbs.filter(cb => cb.checked).length;
+            const totalChecked = document.querySelectorAll('.chat-paper-cb:checked').length;
+
+            const countEl = document.getElementById('modalSelectedCount');
+            if (countEl) countEl.textContent = totalChecked;
+
+            const selectAll = document.getElementById('modalSelectAllPapers');
+            if (selectAll) {
+                selectAll.checked = visibleCbs.length > 0 && checkedVisible === visibleCbs.length;
+                selectAll.indeterminate = checkedVisible > 0 && checkedVisible < visibleCbs.length;
+            }
+        }
+
+        document.getElementById('modalTopicFilter')?.addEventListener('change', filterModalPapers);
+        document.querySelectorAll('.modal-year-cb').forEach(cb => cb.addEventListener('change', filterModalPapers));
+        document.getElementById('modalAuthorFilter')?.addEventListener('input', filterModalPapers);
+        document.getElementById('modalKeywordFilter')?.addEventListener('input', filterModalPapers);
+        document.getElementById('modalSortSelect')?.addEventListener('change', sortModalPapers);
+
+        document.getElementById('btnResetModalFilter')?.addEventListener('click', () => {
+            document.getElementById('modalTopicFilter').value = '';
+            document.querySelectorAll('.modal-year-cb').forEach(cb => cb.checked = false);
+            document.getElementById('modalAuthorFilter').value = '';
+            document.getElementById('modalKeywordFilter').value = '';
+            filterModalPapers();
+        });
+
+        document.getElementById('modalSelectAllPapers')?.addEventListener('change', function() {
+            document.querySelectorAll('.modal-paper-item:not(.d-none) .chat-paper-cb').forEach(cb => {
+                cb.checked = this.checked;
+            });
+            syncModalSelectAll();
+        });
+
+        document.querySelectorAll('.chat-paper-cb').forEach(cb => cb.addEventListener('change', syncModalSelectAll));
+        document.getElementById('selectPapersModal')?.addEventListener('shown.bs.modal', syncModalSelectAll);
+
+        renderSelectedPaperTags();
+
+        // 頂部懸浮 TempData 提示：滑鼠未停在上面時，成功 3 秒、失敗 5 秒後關閉
+        document.querySelectorAll('.auto-dismiss-alert').forEach(alertEl => {
+            const defaultDelay = alertEl.classList.contains('alert-danger') ? 5000 : 3000;
+            const delay = parseInt(alertEl.dataset.dismissMs || defaultDelay, 10);
+            const controller = createHoverAutoDismiss(alertEl, delay, () => {
+                if (document.body.contains(alertEl)) {
+                    bootstrap.Alert.getOrCreateInstance(alertEl).close();
+                }
+            });
+            alertEl.addEventListener('closed.bs.alert', () => controller.stop(), { once: true });
+        });
+    </script>
+}

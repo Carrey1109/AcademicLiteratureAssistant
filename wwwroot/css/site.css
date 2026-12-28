@@ -1,0 +1,962 @@
+/* =====================================================================
+   1. 全域基礎樣式與表單焦點
+   ===================================================================== */
+html {
+    position: relative;
+    min-height: 100%;
+    font-size: 14px;
+}
+
+@media (min-width: 768px) {
+    html {
+        font-size: 16px;
+    }
+}
+
+body {
+    margin-bottom: 60px;
+}
+
+.btn:focus,
+.btn:active:focus,
+.btn-link.nav-link:focus,
+.form-control:focus,
+.form-check-input:focus {
+    box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+}
+
+.form-floating > .form-control-plaintext::placeholder,
+.form-floating > .form-control::placeholder {
+    color: var(--bs-secondary-color);
+    text-align: end;
+}
+
+.form-floating > .form-control-plaintext:focus::placeholder,
+.form-floating > .form-control:focus::placeholder {
+    text-align: start;
+}
+
+/* =====================================================================
+   2. 通用表格與文字輔助樣式
+   ===================================================================== */
+.table th,
+.table td {
+    padding-top: 12px;
+    padding-bottom: 12px;
+}
+
+.text-pre-line {
+    white-space: pre-line;
+}
+
+/* =====================================================================
+   3. 自訂按鈕與徽章互動樣式
+   ===================================================================== */
+/* 靛紫色 Outline 按鈕（用於多篇論文橫向比較） */
+.btn-outline-indigo {
+    color: #6366f1;
+    border-color: #6366f1;
+    background-color: transparent;
+}
+
+    .btn-outline-indigo:hover,
+    .btn-outline-indigo:focus {
+        color: #ffffff;
+        background-color: #6366f1;
+        border-color: #6366f1;
+    }
+
+/* Outline 按鈕 hover／focus 時，數字徽章底色變白、數字與按鈕同色 */
+.btn-outline-danger:hover .badge,
+.btn-outline-danger:focus .badge {
+    background-color: #ffffff !important;
+    color: #dc3545 !important;
+}
+
+.btn-outline-indigo:hover .badge,
+.btn-outline-indigo:focus .badge {
+    background-color: #ffffff !important;
+    color: #6366f1 !important;
+}
+
+.btn-outline-primary:hover .badge,
+.btn-outline-primary:focus .badge {
+    background-color: #ffffff !important;
+    color: #0d6efd !important;
+}
+
+.btn-outline-secondary:hover .badge,
+.btn-outline-secondary:focus .badge {
+    background-color: #ffffff !important;
+    color: #6c757d !important;
+}
+
+.btn-outline-success:hover .badge,
+.btn-outline-success:focus .badge {
+    background-color: #ffffff !important;
+    color: #198754 !important;
+}
+
+/* =====================================================================
+   4. 文獻表格捲軸與凍結欄位 (#paperTable)
+   ===================================================================== */
+.paper-table-wrapper {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 10px; /* 下方水平捲軸與表格最底端保留 10px 空隙 */
+}
+
+    .paper-table-wrapper::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+    }
+
+    .paper-table-wrapper::-webkit-scrollbar-thumb {
+        background: #888888;
+        border-radius: 5px;
+    }
+
+        .paper-table-wrapper::-webkit-scrollbar-thumb:hover {
+            background: #555555;
+        }
+
+/* 使用 separate 避免 sticky 欄位滑動時邊框消失 */
+#paperTable {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+    #paperTable thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+    }
+
+    #paperTable .sticky-col-1 {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+    }
+
+    #paperTable .sticky-col-2 {
+        position: sticky;
+        left: 60px; /* 對應第 1 欄寬度 */
+        z-index: 1;
+        box-shadow: 3px 0 6px rgba(0, 0, 0, 0.08);
+    }
+
+    #paperTable tbody td.sticky-col-2 {
+        border-right: 2px solid #adb5bd !important;
+    }
+
+    #paperTable thead th.sticky-col-1,
+    #paperTable thead th.sticky-col-2 {
+        z-index: 4;
+    }
+
+    #paperTable tbody tr:nth-of-type(odd) td.sticky-col-1,
+    #paperTable tbody tr:nth-of-type(odd) td.sticky-col-2 {
+        background-color: #f2f2f2;
+    }
+
+    #paperTable tbody tr:nth-of-type(even) td.sticky-col-1,
+    #paperTable tbody tr:nth-of-type(even) td.sticky-col-2 {
+        background-color: #ffffff;
+    }
+
+/* =====================================================================
+   5. 跨文獻並排對照表凍結維度欄 (#compareTable)
+   ===================================================================== */
+#compareTable {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+    #compareTable thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+    }
+
+    #compareTable .sticky-dim-col {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        box-shadow: 3px 0 6px rgba(0, 0, 0, 0.08);
+    }
+
+    #compareTable tbody th.sticky-dim-col {
+        border-right: 2px solid #adb5bd !important;
+    }
+
+    #compareTable thead th.sticky-dim-col {
+        z-index: 4;
+    }
+
+/* =====================================================================
+   6. 研究主題卡片樣式 (.topic-card)
+   ===================================================================== */
+.topic-card {
+    position: relative;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+    .topic-card:hover {
+        box-shadow: 0 0.4rem 1rem rgba(0, 0, 0, 0.1) !important;
+        transform: translateY(-2px);
+    }
+
+    .topic-card.is-selected {
+        border-color: #0d6efd !important;
+        box-shadow: 0 0 0 0.15rem rgba(13, 110, 253, 0.2) !important;
+    }
+
+.topic-def-trigger {
+    cursor: help;
+    width: 100%;
+    transition: background-color 0.2s ease;
+}
+
+    .topic-def-trigger:hover {
+        background-color: rgba(0, 0, 0, 0.03);
+    }
+
+.topic-def-clamp {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: pre-line;
+    font-size: 0.92rem;
+    line-height: 1.6;
+    text-align: justify;
+    width: 100%;
+}
+
+/* hover 定義區時覆蓋整張卡片（深淺色模式皆為深灰底白字） */
+.topic-card-overlay {
+    position: absolute;
+    inset: 0;
+    background-color: #343a40;
+    color: #ffffff !important;
+    border-radius: inherit;
+    padding: 1.25rem 1.35rem;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.2s ease, visibility 0.2s ease;
+    z-index: 10;
+    overflow-y: auto;
+}
+
+.topic-card-overlay-title {
+    color: #ffffff;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.topic-card-overlay-text {
+    color: #ffffff;
+    font-size: 0.9rem; /* 原本兩段重疊後實際生效的值；若想放大可改為 1.05rem */
+    line-height: 1.6;
+    white-space: pre-line;
+    width: 100%;
+}
+
+.topic-def-trigger:hover + .topic-card-overlay,
+.topic-def-trigger:focus + .topic-card-overlay {
+    opacity: 1;
+    visibility: visible;
+}
+
+/* 卡片底部：文獻數量／分享者膠囊標籤 */
+.topic-paper-link {
+    color: #495057;
+    background-color: rgba(13, 110, 253, 0.06);
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+    .topic-paper-link:hover {
+        background-color: rgba(13, 110, 253, 0.14);
+        color: #0d6efd;
+    }
+
+/* =====================================================================
+   7. 收件夾卡片左側獨立窄勾選欄 (.share-check-col)
+   ===================================================================== */
+.share-check-col {
+    width: 70px;
+    padding: 0;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    background-color: var(--bs-tertiary-bg);
+    border-right: 1px solid var(--bs-border-color);
+    border-top-left-radius: calc(var(--bs-card-border-radius) - 1px);
+    border-bottom-left-radius: calc(var(--bs-card-border-radius) - 1px);
+    transition: background-color 0.15s ease;
+}
+
+    .share-check-col:hover {
+        background-color: rgba(13, 110, 253, 0.08);
+    }
+
+    /* 強制清除 Bootstrap form-check-input 的 float 與外距，確保完全水平垂直置中 */
+    .share-check-col .share-checkbox {
+        float: none;
+        margin: 0 !important;
+        width: 1.2rem;
+        height: 1.2rem;
+        flex-shrink: 0;
+        border: 1.5px solid #6c757d;
+        cursor: pointer;
+    }
+
+    .share-check-col:hover .share-checkbox {
+        border-color: var(--bs-primary);
+    }
+
+/* 勾選後整條左側欄與卡片外框高亮 */
+/* 收件夾卡片：hover 遮罩只覆蓋右側內容區，不蓋到左側勾選欄 */
+.topic-card:has(.share-check-col) .topic-card-overlay {
+    left: 70px; /* 與 .share-check-col 的 width 保持一致 */
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+
+    .topic-card:has(.share-checkbox:checked) .share-check-col {
+        background-color: rgba(13, 110, 253, 0.12);
+        border-right-color: rgba(13, 110, 253, 0.35);
+    }
+
+/* =====================================================================
+   8. 首頁卡片與聊天室側邊欄項目
+   ===================================================================== */
+.home-grid-card {
+    transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+    .home-grid-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 0.45rem 1rem rgba(0, 0, 0, 0.1) !important;
+    }
+
+.chat-item:hover,
+.folder-row:hover,
+.folder-session-row:hover {
+    background-color: rgba(128, 128, 128, 0.14);
+}
+
+.chat-item.active,
+.folder-row.active {
+    background-color: rgba(13, 110, 253, 0.15);
+    font-weight: 600;
+}
+
+.chat-more-btn {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+}
+
+    .chat-item:hover .chat-more-btn,
+    .folder-row:hover .chat-more-btn,
+    .chat-more-btn:focus,
+    .chat-more-btn[aria-expanded="true"] {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+.sidebar-dropdown-menu {
+    background-color: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.65rem;
+    padding: 0.35rem;
+    min-width: 210px;
+}
+
+    .sidebar-dropdown-menu .dropdown-item {
+        border-radius: 0.45rem;
+        font-size: 0.9rem;
+        padding: 0.45rem 0.75rem;
+        color: var(--bs-body-color);
+    }
+
+        .sidebar-dropdown-menu .dropdown-item:hover {
+            background-color: rgba(128, 128, 128, 0.14);
+        }
+
+        .sidebar-dropdown-menu .dropdown-item.text-danger:hover {
+            background-color: rgba(220, 53, 69, 0.12);
+        }
+
+        .sidebar-dropdown-menu .dropdown-item svg {
+            flex-shrink: 0;
+            transition: color 0.15s ease, opacity 0.15s ease;
+        }
+
+.folder-chevron {
+    transition: transform 0.18s ease;
+}
+
+button.collapsed .folder-chevron {
+    transform: rotate(-90deg);
+}
+
+/* =====================================================================
+   9. 懸浮提示堆疊容器與回到頂端按鈕
+   ===================================================================== */
+.floating-alert-stack {
+    position: fixed;
+    top: 20px;
+    left: calc(var(--sidebar-width) + (100vw - var(--sidebar-width)) / 2);
+    transform: translateX(-50%);
+    z-index: 1080;
+    width: min(680px, calc(100vw - var(--sidebar-width) - 2rem));
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    pointer-events: none;
+    transition: left 0.22s ease, width 0.22s ease;
+}
+
+html.sidebar-collapsed .floating-alert-stack {
+    left: calc(var(--sidebar-collapsed-width) + (100vw - var(--sidebar-collapsed-width)) / 2);
+    width: min(680px, calc(100vw - var(--sidebar-collapsed-width) - 2rem));
+}
+
+.floating-chat-alert {
+    position: relative;
+    width: 100%;
+    min-height: 54px;
+    padding: 0.85rem 1.25rem;
+    margin: 0;
+    border-radius: 0.65rem;
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+    .floating-chat-alert .alert-text {
+        flex: 1 1 auto;
+        line-height: 1.5;
+    }
+
+    .floating-chat-alert .alert-close-btn {
+        position: static;
+        padding: 0.25rem;
+        margin: 0;
+        flex-shrink: 0;
+    }
+
+.btn-back-to-top {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    width: 44px;
+    height: 44px;
+    z-index: 1040;
+    background-color: #ffffff;
+    color: #212529;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    padding: 0;
+    cursor: pointer;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+    .btn-back-to-top:hover {
+        background-color: #f8f9fa;
+        transform: translateY(-2px);
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+    }
+
+    .btn-back-to-top:active {
+        transform: translateY(0);
+    }
+
+    .btn-back-to-top::before {
+        content: "回到頂部";
+        position: absolute;
+        right: calc(100% + 10px);
+        top: 50%;
+        transform: translateY(-50%) translateX(4px);
+        background-color: rgba(33, 37, 41, 0.9);
+        color: #ffffff;
+        font-size: 0.75rem;
+        line-height: 1.4;
+        padding: 4px 10px;
+        border-radius: 6px;
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .btn-back-to-top:hover::before {
+        opacity: 1;
+        transform: translateY(-50%) translateX(0);
+    }
+
+/* =====================================================================
+   10. 圓餅圖右側圖例與進場動畫
+   ===================================================================== */
+.topic-legend-grid {
+    display: grid;
+    gap: 0.35rem 2.75rem;
+    margin: 0 auto;
+}
+
+    .topic-legend-grid.is-single {
+        grid-template-columns: 1fr;
+        max-width: 460px;
+    }
+
+    .topic-legend-grid.is-double {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-auto-flow: column;
+        max-width: 780px;
+    }
+
+@media (max-width: 767.98px) {
+    .topic-legend-grid.is-double {
+        grid-template-columns: 1fr;
+        grid-auto-flow: row;
+        max-width: 100%;
+    }
+}
+
+.topic-legend-item {
+    opacity: 0;
+    transform: translateY(6px);
+    animation: legendFadeInUp 0.35s ease forwards;
+}
+
+@keyframes legendFadeInUp {
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.topic-legend-bar {
+    width: 0;
+    transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* =====================================================================
+   11. 深色模式全域樣式 ([data-bs-theme="dark"])
+   ===================================================================== */
+[data-bs-theme="dark"] body {
+    background-color: #121212;
+    color: #f8f9fa;
+}
+
+[data-bs-theme="dark"] h1,
+[data-bs-theme="dark"] h2,
+[data-bs-theme="dark"] h3,
+[data-bs-theme="dark"] h4,
+[data-bs-theme="dark"] h5,
+[data-bs-theme="dark"] label,
+[data-bs-theme="dark"] p,
+[data-bs-theme="dark"] span:not(.badge) {
+    color: #f8f9fa;
+}
+
+[data-bs-theme="dark"] .footer {
+    border-top-color: #383838 !important;
+}
+
+[data-bs-theme="dark"] .card,
+[data-bs-theme="dark"] .card-body {
+    background-color: #1e1e1e !important;
+    color: #f8f9fa !important;
+    border-color: #383838 !important;
+}
+
+[data-bs-theme="dark"] .form-control,
+[data-bs-theme="dark"] .form-select {
+    background-color: #252525;
+    color: #ffffff;
+    border-color: #495057;
+}
+
+    [data-bs-theme="dark"] .form-control::placeholder {
+        color: #adb5bd;
+    }
+
+[data-bs-theme="dark"] .dropdown-menu {
+    background-color: #252525;
+    border-color: #444444;
+}
+
+[data-bs-theme="dark"] .dropdown-item:not(.text-danger) {
+    color: #f8f9fa;
+}
+
+[data-bs-theme="dark"] .dropdown-item:hover,
+[data-bs-theme="dark"] .dropdown-item:focus {
+    background-color: #343a40;
+}
+
+[data-bs-theme="dark"] .dropdown-divider {
+    border-top-color: #444444;
+}
+
+/* 按鈕 */
+[data-bs-theme="dark"] .btn {
+    color: #ffffff !important;
+}
+
+[data-bs-theme="dark"] .btn-dark {
+    background-color: #343a40;
+    border-color: #adb5bd;
+    color: #ffffff !important;
+}
+
+[data-bs-theme="dark"] .btn-outline-secondary {
+    color: #ffffff !important;
+    border-color: #adb5bd !important;
+}
+
+    [data-bs-theme="dark"] .btn-outline-secondary:hover,
+    [data-bs-theme="dark"] .btn-outline-secondary:focus,
+    [data-bs-theme="dark"] .btn-outline-secondary:hover span:not(.badge),
+    [data-bs-theme="dark"] .btn-outline-secondary:focus span:not(.badge) {
+        background-color: #495057 !important;
+        border-color: #adb5bd !important;
+        color: #ffffff !important;
+    }
+
+        [data-bs-theme="dark"] .btn-outline-secondary:hover .badge,
+        [data-bs-theme="dark"] .btn-outline-secondary:focus .badge {
+            background-color: #ffffff !important;
+            color: #495057 !important;
+        }
+
+[data-bs-theme="dark"] .btn-outline-indigo {
+    color: #a5b4fc !important;
+    border-color: #818cf8 !important;
+}
+
+    [data-bs-theme="dark"] .btn-outline-indigo:hover,
+    [data-bs-theme="dark"] .btn-outline-indigo:focus,
+    [data-bs-theme="dark"] .btn-outline-indigo:hover span:not(.badge),
+    [data-bs-theme="dark"] .btn-outline-indigo:focus span:not(.badge) {
+        color: #ffffff !important;
+        background-color: #6366f1 !important;
+        border-color: #6366f1 !important;
+    }
+
+[data-bs-theme="dark"] .btn-outline-danger {
+    color: #ff6b6b !important;
+    border-color: #ff6b6b !important;
+}
+
+    [data-bs-theme="dark"] .btn-outline-danger:hover,
+    [data-bs-theme="dark"] .btn-outline-danger:focus,
+    [data-bs-theme="dark"] .btn-outline-danger:hover span:not(.badge),
+    [data-bs-theme="dark"] .btn-outline-danger:focus span:not(.badge) {
+        color: #ffffff !important;
+        background-color: #dc3545 !important;
+        border-color: #dc3545 !important;
+    }
+
+[data-bs-theme="dark"] .btn-outline-primary {
+    color: #6ea8fe !important;
+    border-color: #6ea8fe !important;
+}
+
+    [data-bs-theme="dark"] .btn-outline-primary:hover,
+    [data-bs-theme="dark"] .btn-outline-primary:focus,
+    [data-bs-theme="dark"] .btn-outline-primary:hover span:not(.badge),
+    [data-bs-theme="dark"] .btn-outline-primary:focus span:not(.badge) {
+        color: #ffffff !important;
+        background-color: #0d6efd !important;
+        border-color: #0d6efd !important;
+    }
+
+/* 表格與凍結欄位 */
+[data-bs-theme="dark"] .table {
+    color: #f8f9fa;
+    border-color: #444444;
+    --bs-table-color: #f8f9fa;
+    --bs-table-bg: #1a1a1a;
+    --bs-table-striped-color: #f8f9fa;
+    --bs-table-striped-bg: #242424;
+    --bs-table-hover-color: #ffffff;
+    --bs-table-hover-bg: #2f2f2f;
+}
+
+    [data-bs-theme="dark"] .table th,
+    [data-bs-theme="dark"] .table td {
+        color: #f8f9fa !important;
+        border-color: #444444 !important;
+    }
+
+[data-bs-theme="dark"] .table-light,
+[data-bs-theme="dark"] .table-light th {
+    background-color: #2c2c2c !important;
+    color: #ffffff !important;
+}
+
+[data-bs-theme="dark"] .table-primary,
+[data-bs-theme="dark"] .table-primary > th,
+[data-bs-theme="dark"] .table-primary > td {
+    --bs-table-bg: #1b365d;
+    --bs-table-color: #ffffff;
+    background-color: #1b365d !important;
+    color: #ffffff !important;
+    border-color: #444444 !important;
+}
+
+[data-bs-theme="dark"] .table-success,
+[data-bs-theme="dark"] .table-success > th,
+[data-bs-theme="dark"] .table-success > td {
+    --bs-table-bg: #14532d;
+    --bs-table-color: #ffffff;
+    background-color: #14532d !important;
+    color: #ffffff !important;
+    border-color: #444444 !important;
+}
+
+[data-bs-theme="dark"] #paperTable .sticky-col-2,
+[data-bs-theme="dark"] #compareTable .sticky-dim-col {
+    box-shadow: 3px 0 6px rgba(0, 0, 0, 0.35);
+}
+
+[data-bs-theme="dark"] #paperTable tbody td.sticky-col-2,
+[data-bs-theme="dark"] #compareTable tbody th.sticky-dim-col {
+    border-right: 2px solid #6c757d !important;
+}
+
+[data-bs-theme="dark"] #paperTable tbody tr:nth-of-type(odd) td.sticky-col-1,
+[data-bs-theme="dark"] #paperTable tbody tr:nth-of-type(odd) td.sticky-col-2 {
+    background-color: #242424 !important;
+}
+
+[data-bs-theme="dark"] #paperTable tbody tr:nth-of-type(even) td.sticky-col-1,
+[data-bs-theme="dark"] #paperTable tbody tr:nth-of-type(even) td.sticky-col-2 {
+    background-color: #1a1a1a !important;
+}
+
+/* 卡片、收件夾勾選欄、Offcanvas 與浮動按鈕 */
+[data-bs-theme="dark"] .topic-card.is-selected {
+    border-color: #6ea8fe !important;
+    box-shadow: 0 0 0 0.15rem rgba(110, 168, 254, 0.25) !important;
+}
+
+[data-bs-theme="dark"] .topic-def-trigger {
+    border-color: #495057 !important;
+}
+
+[data-bs-theme="dark"] .topic-paper-link {
+    color: #e9ecef;
+    background-color: rgba(110, 168, 254, 0.12);
+}
+
+    [data-bs-theme="dark"] .topic-paper-link:hover {
+        background-color: rgba(110, 168, 254, 0.24);
+        color: #6ea8fe;
+    }
+
+[data-bs-theme="dark"] .share-check-col .share-checkbox {
+    border-color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .offcanvas {
+    background-color: #1e1e1e;
+    color: #f8f9fa;
+    border-left: 1px solid #383838;
+}
+
+[data-bs-theme="dark"] .offcanvas-header,
+[data-bs-theme="dark"] .offcanvas-body .border {
+    border-color: #383838 !important;
+}
+
+[data-bs-theme="dark"] #duplicateInfo {
+    background-color: #252525 !important;
+    color: #f8f9fa !important;
+    border-color: #495057 !important;
+}
+
+[data-bs-theme="dark"] .btn-back-to-top {
+    background-color: #ffffff;
+    color: #121212;
+    border-color: rgba(255, 255, 255, 0.2);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+    [data-bs-theme="dark"] .btn-back-to-top::before {
+        background-color: rgba(248, 249, 250, 0.95);
+        color: #212529;
+    }
+
+/* =====================================================================
+   12. 深淺色模式切換同步漸變
+   ===================================================================== */
+body,
+.card,
+.card-body,
+.form-control,
+.form-select,
+.table,
+.table th,
+.table td,
+.footer,
+.dropdown-menu,
+.offcanvas {
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+h1, h2, h3, h4, h5, label, p {
+    transition: color 0.2s ease;
+}
+
+/* PDF 上傳區：未選檔 hover（柔和綠框＋淡綠底） */
+#pdfDropZone:not(.has-file):hover {
+    border-color: var(--bs-success) !important;
+    border-style: dashed !important;
+    background-color: var(--bs-success-bg-subtle) !important;
+}
+
+/* PDF 上傳區：已選檔 hover（主色藍框＋淡藍底） */
+#pdfDropZone.has-file:hover {
+    border-color: var(--bs-primary) !important;
+    border-style: solid !important;
+    background-color: var(--bs-primary-bg-subtle) !important;
+}
+
+/* ===== 共用頁面卡片風格（Paper / Topic / Settings 一致） ===== */
+.paper-surface-card {
+    border-radius: 1rem;
+    border: 1px solid var(--bs-border-color-translucent);
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+    .paper-surface-card:hover {
+        box-shadow: 0 0.35rem 1.1rem rgba(0, 0, 0, 0.06) !important;
+    }
+
+.paper-toolbar {
+    border-radius: 0.85rem;
+    border: 1px solid var(--bs-border-color-translucent);
+}
+
+/* ===== 文獻／主題卡片美編 ===== */
+.paper-card-col .topic-card,
+.topic-card-col .topic-card {
+    border-radius: 0.95rem;
+    border: 1px solid var(--bs-border-color-translucent);
+    overflow: hidden;
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+    .paper-card-col .topic-card:hover,
+    .topic-card-col .topic-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 0.55rem 1.25rem rgba(0, 0, 0, 0.08) !important;
+    }
+
+    .paper-card-col .topic-card.is-selected,
+    .topic-card-col .topic-card.is-selected {
+        border-color: var(--bs-primary);
+        box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.2) !important;
+    }
+
+/* Inbox 左側勾選欄跟隨卡片圓角 */
+.share-card-col .topic-card {
+    border-radius: 0.75rem;
+    overflow: hidden;
+}
+
+.share-card-col .share-check-col {
+    border-top-left-radius: inherit;
+    border-bottom-left-radius: inherit;
+}
+
+/* ===== 圓餅圖顯示 / 隱藏滑順動畫 ===== */
+.chart-collapse-wrapper {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition: grid-template-rows 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease, margin-top 0.3s ease;
+    margin-top: 0.75rem;
+}
+
+    .chart-collapse-wrapper.is-collapsed {
+        grid-template-rows: 0fr;
+        opacity: 0;
+        margin-top: 0;
+        pointer-events: none;
+    }
+
+.chart-collapse-inner {
+    overflow: hidden;
+}
+
+#paperChartSwitchGroup,
+#topicChartSwitchGroup {
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+    #paperChartSwitchGroup.is-hidden,
+    #topicChartSwitchGroup.is-hidden {
+        opacity: 0;
+        transform: scale(0.95);
+        pointer-events: none;
+    }
+
+/* ===== 卡片載入交錯動畫 ===== */
+@keyframes paperCardFadeUp {
+    from {
+        opacity: 0;
+        transform: translateY(18px) scale(0.985);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.paper-card-col.card-animate-in,
+.topic-card-col.card-animate-in {
+    opacity: 0;
+    animation: paperCardFadeUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ===== Hover 遮罩與圓角同步 ===== */
+.topic-card {
+    position: relative;
+}
+
+.topic-card-overlay {
+    border-radius: inherit;
+    overflow: hidden;
+    transition: opacity 0.25s ease 0s, visibility 0.25s ease 0s;
+}
+
+.topic-card:hover .topic-card-overlay,
+.topic-card .topic-def-trigger:hover ~ .topic-card-overlay {
+    transition-delay: 0.45s;
+}
+
+/* 放大卡片勾選框 */
+.paper-card-col input[name="selectedIds"],
+.topic-card-col input[name="selectedTopicIds"] {
+    width: 1.15rem;
+    height: 1.15rem;
+    cursor: pointer;
+}
