@@ -1,2 +1,2 @@
 # AcademicLiteratureAssistant
-文獻分析
+請先在 Windows Powershell 上下載 Ollama
